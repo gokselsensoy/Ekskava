@@ -197,7 +197,9 @@ try
             Authorization = new[] { new HangfireDashboardAuthorizationFilter() }
         });
     }
-    app.MapGet("/health", () => Results.Ok("ok"));
+    // Sürüm, derlenen commit'i içerir; CI yayından sonra gerçekten yeni sürümün çalıştığını buradan doğrular.
+    var version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+    app.MapGet("/health", () => Results.Ok(new { status = "ok", version }));
     app.MapFallback("/api/{**path}", () => Results.NotFound());
     app.MapFallbackToFile("index.html", new StaticFileOptions { OnPrepareResponse = ctx => ctx.Context.Response.Headers.CacheControl = "no-cache" });
 
