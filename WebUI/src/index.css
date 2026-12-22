@@ -1,0 +1,118 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/manrope";
+
+/*
+ * Tasarım dili YUI (AccountFlow) projesinden: krem zemin, koyu zeytin yeşili yüzeyler, altın vurgu.
+ * Tailwind paletleri bu renklere eşlendi; sayfalarda stone/brand/amber/emerald/red sınıfları
+ * otomatik olarak YUI tonlarını kullanır.
+ */
+@theme {
+  /* Nötrler: krem → mürekkep */
+  --color-stone-50: #faf8f4;
+  --color-stone-100: #f5f3ee;
+  --color-stone-200: #e5e0d6;
+  --color-stone-300: #d6d0c4;
+  --color-stone-400: #a8a38f;
+  --color-stone-500: #6b6b65;
+  --color-stone-600: #55554f;
+  --color-stone-700: #3a3a35;
+  --color-stone-800: #24241f;
+  --color-stone-900: #1a1a18;
+  --color-stone-950: #111110;
+
+  --color-cream: #f5f3ee;
+  --color-cream-deep: #ebe7dd;
+
+  /* Zeytin yeşili yüzeyler */
+  --color-olive-700: #3d4f2a;
+  --color-olive-800: #2c3a1e;
+  --color-olive-900: #1e2814;
+  --color-olive-950: #161e0e;
+
+  /* Altın vurgu (marka) */
+  --color-brand-50: #fbf7ea;
+  --color-brand-100: #f6edcf;
+  --color-brand-200: #e6d08e;
+  --color-brand-300: #d8bd6b;
+  --color-brand-400: #c9a84c;
+  --color-brand-500: #c9a84c;
+  --color-brand-600: #a88932;
+  --color-brand-700: #8a6f24;
+
+  /* Uyarı (YUI warning) */
+  --color-amber-50: #fdf6ea;
+  --color-amber-100: #faeeda;
+  --color-amber-200: #f3dcb4;
+  --color-amber-300: #e7c48b;
+  --color-amber-400: #d9a24f;
+  --color-amber-500: #c08a2c;
+  --color-amber-600: #a26c17;
+  --color-amber-700: #854f0b;
+  --color-amber-800: #6e410a;
+  --color-amber-900: #573308;
+
+  /* Başarı (YUI success) */
+  --color-emerald-50: #f2f8ea;
+  --color-emerald-100: #eaf3de;
+  --color-emerald-200: #d3e6bb;
+  --color-emerald-300: #b5d38f;
+  --color-emerald-400: #7fa94e;
+  --color-emerald-500: #5a8a2a;
+  --color-emerald-600: #3b6d11;
+  --color-emerald-700: #315c0e;
+  --color-emerald-800: #284a0c;
+  --color-emerald-900: #1f3a09;
+
+  /* Tehlike (YUI danger) */
+  --color-red-50: #fdf3f3;
+  --color-red-100: #fcebeb;
+  --color-red-200: #f5cccc;
+  --color-red-300: #ebaaaa;
+  --color-red-400: #d46a6a;
+  --color-red-500: #b83c3c;
+  --color-red-600: #a32d2d;
+  --color-red-700: #8a2525;
+  --color-red-800: #711e1e;
+  --color-red-900: #5a1818;
+
+  --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Manrope Variable", "Inter Variable", system-ui, sans-serif;
+
+  --shadow-card: 0 1px 2px rgba(26, 26, 24, 0.04), 0 8px 24px rgba(26, 26, 24, 0.06);
+}
+
+/* Altın degrade: ana işlem butonları, avatar, aktif menü çizgisi */
+@utility bg-gold {
+  background-image: linear-gradient(135deg, #e6d08e, #c9a84c 45%, #a88932);
+}
+/* Koyu zeytin yan menü zemini */
+@utility bg-olive-panel {
+  background:
+    radial-gradient(80% 30% at 0% 0%, rgba(201, 168, 76, 0.12), transparent 70%),
+    linear-gradient(180deg, #1e2814, #161e0e);
+}
+/* Küçük büyük harf başlık (YUI eyebrow) */
+@utility eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+html, body, #root { min-height: 100%; }
+body {
+  @apply bg-stone-100 text-stone-900 antialiased;
+  font-size: 15px;
+  -webkit-tap-highlight-color: transparent;
+}
+h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.02em; }
+:focus-visible { outline: 2px solid #c9a84c; outline-offset: 2px; }
+input, select, textarea { font-size: 16px; } /* iOS'ta odaklanınca zoom yapmasın */
+.pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+.tabular { font-variant-numeric: tabular-nums; }
+
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes pop-in { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
+@keyframes sheet-up { from { transform: translateY(100%); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; } }

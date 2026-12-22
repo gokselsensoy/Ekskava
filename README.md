@@ -1,0 +1,57 @@
+# Ekskava — Hafriyat ve iş makinesi takip
+
+Hafriyat firması sahibinin operatörlerini, makinelerini, yakıtını, masraflarını ve ödemelerini takip ettiği çok kiracılı (multi-tenant) web uygulaması. Operatörler telefondan puantaj/yakıt/masraf girer, patron onaylar, düzeltir ve raporlar.
+
+## Mimari
+
+ProjectBase şablonundan türetildi (.NET 10, Clean Architecture):
+
+| Proje | İçerik |
+|---|---|
+| `Domain` | Aggregate'ler (Company, User, Driver+DriverRate, Machine, Site, Customer, WorkLog, FuelEntry, Expense, DriverPayment, MaintenanceRecord, AlertRule, Alert, RecordRevision), value object'ler (PaySnapshot, FieldChange), domain event'ler, `WorkPayCalculator` |
+| `Application` | CQRS (MediatR), FluentValidation, AutoMapper, sayfalama, olay işleyiciler (uyarı kuralları, sayaç güncelleme, revizyon yazma, SignalR bildirimleri), Hangfire günlük kontrol işi, raporlar |
+| `Infrastructure` | EF Core 10 + PostgreSQL, adlandırılmış sorgu filtreleri (`SoftDelete`, `Tenant`), sorgu repository'leri (projeksiyonlu okuma) |
+| `Integration` | JWT, şifre hash, oturumdaki kullanıcı |
+| `WebApi` | Controller'lar, SignalR hub (`/notification-hub`), global hata middleware'i, Hangfire, rate limit |
+| `WebUI` | React 19 + Vite + TypeScript + Tailwind v4, React Query, SignalR istemcisi — mobil öncelikli, PWA manifest'li |
+
+## Çalıştırma (geliştirme)
+
+Gereksinim: .NET 10 SDK, Node 22+, PostgreSQL 16.
+
+Önce `WebApi/appsettings.Development.example.json` dosyasını `WebApi/appsettings.Development.json` adıyla kopyalayıp veritabanı parolanızı ve rastgele bir `Jwt:Secret` yazın. Bu dosya repoya gönderilmez.
+
+```powershell
+dotnet ef database update -p Infrastructure -s WebApi
+```
+
+```powershell
+dotnet run --project WebApi --launch-profile http
+```
+
+```powershell
+npm --prefix WebUI install; npm --prefix WebUI run dev
+```
+
+- Arayüz: http://localhost:5173 (aynı Wi-Fi'deki telefondan `http://<bilgisayar-ip>:5173`)
+- API / Swagger: http://localhost:5219/swagger
+- Hangfire paneli: http://localhost:5219/hangfire (yalnızca yerel makineden)
+
+Hangfire veritabanı (`EkskavaHangfire`) önceden oluşturulmuş olmalıdır.
+
+## Canlı ortam ve CI/CD
+
+Yayında tek uygulama vardır: `WebUI` derlenip `WebApi/wwwroot` içine konur, API ve arayüz aynı adresten sunulur.
+
+`.github/workflows/ci-cd.yml` her push ve PR'da projeyi derler, model ile migration'ların uyumunu denetler ve yayın paketini boş bir PostgreSQL üzerinde `tests/e2e` senaryolarıyla dener. `main` dalında hepsi geçerse aynı paket Azure App Service'e gönderilir (OIDC ile, repoda parola tutulmadan).
+
+Yayın adımı şu repo değişkenleri tanımlanınca çalışır: `AZURE_WEBAPP_NAME`, `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`.
+
+App Service ortam değişkenleri:
+
+| Ad | Değer |
+|---|---|
+| `ConnectionStrings__DefaultConnection` | PostgreSQL bağlantısı (`SSL Mode=Require`) |
+| `Jwt__Secret` | En az 32 karakter rastgele değer |
+| `Database__AutoMigrate` | `true` |
+| `ASPNETCORE_FORWARDEDHEADERS_ENABLED` | `true` (gerçek istemci IP'si; giriş denemesi sınırı için gerekli) |

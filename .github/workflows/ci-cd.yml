@@ -1,0 +1,111 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ekskava_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      ConnectionStrings__DefaultConnection: Host=localhost;Database=ekskava_ci;Username=postgres;Password=ci
+      Jwt__Secret: ci-only-secret-ci-only-secret-ci-only-secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: WebUI/package-lock.json
+
+      - name: Arayüzü derle
+        working-directory: WebUI
+        run: |
+          npm ci
+          npm run lint
+          npm run build
+
+      - name: API'yi derle ve paketle
+        run: |
+          dotnet build Ekskava.sln -c Release
+          dotnet publish WebApi -c Release --no-build -o publish
+          mkdir -p publish/wwwroot
+          cp -r WebUI/dist/. publish/wwwroot/
+          rm -f publish/appsettings.Development*.json
+
+      - name: Migration'lar modelle uyumlu mu
+        run: |
+          dotnet tool install --global dotnet-ef --version '10.0.*'
+          dotnet ef migrations has-pending-model-changes -p Infrastructure -s WebApi --no-build --configuration Release
+
+      - name: Yayın paketini gerçek veritabanında dene
+        env:
+          ASPNETCORE_ENVIRONMENT: Production
+          ASPNETCORE_URLS: http://localhost:5219
+          Database__AutoMigrate: 'true'
+        run: |
+          (cd publish && dotnet WebApi.dll > ../api.log 2>&1 &)
+          for i in $(seq 1 40); do curl -fs http://localhost:5219/health && break; sleep 1; done
+          curl -fs http://localhost:5219/settlements | grep -q '<div id="root">'
+          python3 tests/e2e/settlements_e2e.py http://localhost:5219
+
+      - name: API günlüğü
+        if: failure()
+        run: tail -n 100 api.log || true
+
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          name: app
+          path: publish
+          retention-days: 7
+
+  deploy:
+    needs: build
+    # Azure değişkenleri tanımlanana kadar atlanır.
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.AZURE_WEBAPP_NAME != ''
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+          path: publish
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
+          package: publish
+      - name: Yayını doğrula
+        run: |
+          host=$(az webapp list --query "[?name=='${{ vars.AZURE_WEBAPP_NAME }}'].defaultHostName | [0]" -o tsv)
+          for i in $(seq 1 30); do curl -fs "https://$host/health" && exit 0; sleep 10; done
+          echo "Uygulama yanıt vermiyor" && exit 1
