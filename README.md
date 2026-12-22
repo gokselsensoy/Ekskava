@@ -45,7 +45,11 @@ Yayında tek uygulama vardır: `WebUI` derlenip `WebApi/wwwroot` içine konur, A
 
 `.github/workflows/ci-cd.yml` her push ve PR'da projeyi derler, model ile migration'ların uyumunu denetler ve yayın paketini boş bir PostgreSQL üzerinde `tests/e2e` senaryolarıyla dener. `main` dalında hepsi geçerse aynı paket Azure App Service'e gönderilir (OIDC ile, repoda parola tutulmadan).
 
-Yayın adımı şu repo değişkenleri tanımlanınca çalışır: `AZURE_WEBAPP_NAME`, `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`.
+Canlı adres: https://ekskava.azurewebsites.net (App Service F1, veritabanı Supabase PostgreSQL).
+
+Yayın adımı `AZURE_WEBAPP_NAME` repo değişkeni ile `production` ortamındaki `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` değişkenlerini kullanır. Azure kimliği yalnızca bu ortamdan (`main` dalı) alınabilir ve yalnızca bu uygulamaya yetkilidir.
+
+Supabase'de Session pooler (5432) kullanılır. `public` şemasında `anon` ve `authenticated` rollerinin varsayılan yetkileri kaldırılmıştır; veriye yalnızca API üzerinden erişilir.
 
 App Service ortam değişkenleri:
 
