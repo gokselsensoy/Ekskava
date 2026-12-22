@@ -1,21 +1,32 @@
+using Application.Abstractions.Services;
 using Domain.Entities;
+using Domain.Repositories;
 
 namespace Application.Features.Auth.DTOs
 {
     internal static class AuthMapper
     {
-        public static CurrentUserDto ToDto(User user, Company company) => new()
+        public static CurrentUserDto ToDto(User user, UserMembership current, IEnumerable<UserMembership> all) => new()
         {
             UserId = user.Id,
             FullName = user.FullName,
-            PhoneNumber = user.PhoneNumber,
             Email = user.Email,
-            Role = user.Role.ToString(),
-            DriverId = user.DriverId,
-            CompanyId = company.Id,
-            CompanyName = company.Name,
+            Username = user.Username,
+            Role = current.Member.Role.ToString(),
+            DriverId = current.Member.DriverId,
+            CompanyId = current.Company.Id,
+            CompanyName = current.Company.Name,
+            Companies = all.Select(m => new CompanyOptionDto(m.Company.Id, m.Company.Name)).OrderBy(c => c.Name).ToList(),
             MustChangePassword = user.MustChangePassword,
-            ShowEarningsToDrivers = company.ShowEarningsToDrivers
+            ShowEarningsToDrivers = current.Company.ShowEarningsToDrivers
         };
+
+        /// <summary>Seçilen şirket için oturum açar.</summary>
+        public static AuthResponse SignIn(this IJwtTokenService jwt, User user, UserMembership current, IEnumerable<UserMembership> all)
+        {
+            current.Member.RecordLogin();
+            var (token, expiresAt) = jwt.CreateToken(user, current.Member);
+            return new AuthResponse { Token = token, ExpiresAt = expiresAt, User = ToDto(user, current, all) };
+        }
     }
 }

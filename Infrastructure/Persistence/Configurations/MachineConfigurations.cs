@@ -48,7 +48,6 @@ namespace Infrastructure.Persistence.Configurations
             builder.HasKey(x => x.Id);
             builder.Property(x => x.Name).IsRequired().HasMaxLength(200);
             builder.Property(x => x.ContactName).HasMaxLength(150);
-            builder.Property(x => x.Phone).HasMaxLength(20);
             builder.Property(x => x.TaxNumber).HasMaxLength(20);
             builder.Property(x => x.Notes).HasMaxLength(1000);
             builder.HasIndex(x => x.CompanyId);

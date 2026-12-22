@@ -5,7 +5,8 @@ namespace Application.Features.Auth.Commands.Login
 {
     public class LoginCommand : ICommand<AuthResponse>
     {
-        public string PhoneNumber { get; set; } = default!;
+        /// <summary>Patron / yönetici: e-posta. Operatör: kullanıcı adı.</summary>
+        public string Login { get; set; } = default!;
         public string Password { get; set; } = default!;
     }
 }

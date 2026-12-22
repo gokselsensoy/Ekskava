@@ -4,14 +4,16 @@ using Domain.Enums;
 namespace Application.Features.Users.Commands.CreateUser
 {
     /// <summary>
-    /// Kullanıcı hesabı açar. Role=Driver ise DriverId zorunludur ve hesap o operatör kartına bağlanır.
+    /// Role=Driver: hesabı olmayan bir operatör kartına hesap açar ya da mevcut hesabı bağlar (kullanıcı adı ile giriş).
+    /// Diğer roller: e-posta ile giriş yapan yönetici / patron hesabı açar.
     /// </summary>
     public class CreateUserCommand : ICommand<Guid>
     {
-        public string FullName { get; set; } = default!;
-        public string PhoneNumber { get; set; } = default!;
-        public string? Email { get; set; }
-        public string Password { get; set; } = default!;
+        public string? FullName { get; set; }
+        public string Email { get; set; } = default!;
+        public string? Username { get; set; }
+        /// <summary>Mevcut operatör hesabı bağlanırken boş bırakılır.</summary>
+        public string? Password { get; set; }
         public UserRole Role { get; set; }
         public Guid? DriverId { get; set; }
     }

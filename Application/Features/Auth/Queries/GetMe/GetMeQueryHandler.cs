@@ -1,9 +1,7 @@
 using Application.Abstractions.Services;
 using Application.Exceptions;
 using Application.Features.Auth.DTOs;
-using Domain.Entities;
 using Domain.Repositories;
-using Domain.SeedWork;
 using MediatR;
 
 namespace Application.Features.Auth.Queries.GetMe
@@ -11,13 +9,13 @@ namespace Application.Features.Auth.Queries.GetMe
     public class GetMeQueryHandler : IRequestHandler<GetMeQuery, CurrentUserDto>
     {
         private readonly IUserRepository _userRepository;
-        private readonly IRepository<Company> _companyRepository;
+        private readonly ICompanyMemberRepository _memberRepository;
         private readonly ICurrentUserService _currentUser;
 
-        public GetMeQueryHandler(IUserRepository userRepository, IRepository<Company> companyRepository, ICurrentUserService currentUser)
+        public GetMeQueryHandler(IUserRepository userRepository, ICompanyMemberRepository memberRepository, ICurrentUserService currentUser)
         {
             _userRepository = userRepository;
-            _companyRepository = companyRepository;
+            _memberRepository = memberRepository;
             _currentUser = currentUser;
         }
 
@@ -25,8 +23,9 @@ namespace Application.Features.Auth.Queries.GetMe
         {
             var user = await _userRepository.GetByIdAsync(_currentUser.UserId, cancellationToken);
             if (user is null || !user.IsActive) throw new UnauthorizedException();
-            var company = await _companyRepository.GetByIdAsync(user.CompanyId, cancellationToken) ?? throw new UnauthorizedException();
-            return AuthMapper.ToDto(user, company);
+            var memberships = await _memberRepository.GetActiveMembershipsAsync(user.Id, cancellationToken);
+            var current = memberships.FirstOrDefault(m => m.Company.Id == _currentUser.CompanyId) ?? throw new UnauthorizedException();
+            return AuthMapper.ToDto(user, current, memberships);
         }
     }
 }

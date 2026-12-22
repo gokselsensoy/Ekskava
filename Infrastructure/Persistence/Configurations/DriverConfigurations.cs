@@ -11,7 +11,6 @@ namespace Infrastructure.Persistence.Configurations
             builder.ToTable("Drivers");
             builder.HasKey(x => x.Id);
             builder.Property(x => x.FullName).IsRequired().HasMaxLength(150);
-            builder.Property(x => x.PhoneNumber).HasMaxLength(20);
             builder.Property(x => x.SubcontractorName).HasMaxLength(200);
             builder.Property(x => x.LicenseInfo).HasMaxLength(200);
             builder.Property(x => x.Notes).HasMaxLength(1000);

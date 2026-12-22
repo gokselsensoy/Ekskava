@@ -5,7 +5,6 @@ namespace Application.Features.Customers.DTOs
         public Guid Id { get; set; }
         public string Name { get; set; } = default!;
         public string? ContactName { get; set; }
-        public string? Phone { get; set; }
         public string? TaxNumber { get; set; }
         public string? Notes { get; set; }
         public int ActiveSiteCount { get; set; }
@@ -15,7 +14,6 @@ namespace Application.Features.Customers.DTOs
     {
         public string Name { get; set; } = default!;
         public string? ContactName { get; set; }
-        public string? Phone { get; set; }
         public string? TaxNumber { get; set; }
         public string? Notes { get; set; }
     }

@@ -24,7 +24,7 @@ function Shell({ children, title, subtitle }: { children: React.ReactNode; title
 export function LoginPage() {
   const { login } = useAuth()
   const nav = useNavigate()
-  const [phone, setPhone] = useState('')
+  const [loginName, setLoginName] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -32,13 +32,13 @@ export function LoginPage() {
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     setBusy(true); setError('')
-    try { await login(phone, password); nav('/') } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
+    try { await login(loginName, password); nav('/') } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
   }
 
   return (
-    <Shell title="Giriş yap" subtitle="Telefon numaranız ve şifrenizle girin.">
+    <Shell title="Giriş yap" subtitle="Patronlar e-posta, operatörler kullanıcı adıyla girer.">
       <form onSubmit={submit} className="space-y-4">
-        <Field label="Telefon"><Input type="tel" inputMode="tel" autoComplete="username" placeholder="05xx xxx xx xx" value={phone} onChange={(e) => setPhone(e.target.value)} required /></Field>
+        <Field label="E-posta veya kullanıcı adı"><Input autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={loginName} onChange={(e) => setLoginName(e.target.value)} required /></Field>
         <Field label="Şifre"><Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></Field>
         {error && <div className="rounded-[10px] bg-red-100 px-3.5 py-2.5 text-[13px] text-red-600">{error}</div>}
         <Button type="submit" size="lg" className="w-full" loading={busy}>Giriş</Button>
@@ -54,7 +54,7 @@ export function LoginPage() {
 export function RegisterPage() {
   const { register } = useAuth()
   const nav = useNavigate()
-  const [f, setF] = useState({ companyName: '', fullName: '', phoneNumber: '', email: '', password: '' })
+  const [f, setF] = useState({ companyName: '', fullName: '', email: '', password: '' })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF((s) => ({ ...s, [k]: e.target.value }))
@@ -62,7 +62,7 @@ export function RegisterPage() {
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     setBusy(true); setError('')
-    try { await register({ ...f, email: f.email || undefined }); nav('/') } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
+    try { await register(f); nav('/') } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
   }
 
   return (
@@ -70,8 +70,7 @@ export function RegisterPage() {
       <form onSubmit={submit} className="space-y-3">
         <Field label="Şirket adı"><Input value={f.companyName} onChange={set('companyName')} required /></Field>
         <Field label="Adınız soyadınız"><Input value={f.fullName} onChange={set('fullName')} required /></Field>
-        <Field label="Telefon (giriş için)"><Input type="tel" inputMode="tel" value={f.phoneNumber} onChange={set('phoneNumber')} placeholder="05xx xxx xx xx" required /></Field>
-        <Field label="E-posta (isteğe bağlı)"><Input type="email" value={f.email} onChange={set('email')} /></Field>
+        <Field label="E-posta" hint="Bu e-posta ile giriş yaparsınız"><Input type="email" autoComplete="email" value={f.email} onChange={set('email')} required /></Field>
         <Field label="Şifre" hint="En az 6 karakter"><Input type="password" autoComplete="new-password" value={f.password} onChange={set('password')} required /></Field>
         {error && <div className="rounded-[10px] bg-red-100 px-3.5 py-2.5 text-[13px] text-red-600">{error}</div>}
         <Button type="submit" size="lg" className="w-full" loading={busy}>Hesap oluştur</Button>

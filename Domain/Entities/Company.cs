@@ -10,7 +10,6 @@ namespace Domain.Entities
     {
         public string Name { get; private set; } = default!;
         public string? TaxNumber { get; private set; }
-        public string? Phone { get; private set; }
         public string? Address { get; private set; }
 
         /// <summary>Bu saatin üstü fazla mesai sayılır.</summary>
@@ -24,14 +23,13 @@ namespace Domain.Entities
 
         private Company() { }
 
-        public static Company Create(string name, string? phone)
+        public static Company Create(string name)
         {
             if (string.IsNullOrWhiteSpace(name)) throw new BusinessRuleException("Şirket adı boş olamaz.");
             return new Company
             {
                 Id = Guid.NewGuid(),
                 Name = name.Trim(),
-                Phone = phone,
                 StandardDailyHours = 9,
                 OvertimeMultiplier = 1.5m,
                 ShowEarningsToDrivers = false,
@@ -39,12 +37,11 @@ namespace Domain.Entities
             };
         }
 
-        public void UpdateProfile(string name, string? taxNumber, string? phone, string? address)
+        public void UpdateProfile(string name, string? taxNumber, string? address)
         {
             if (string.IsNullOrWhiteSpace(name)) throw new BusinessRuleException("Şirket adı boş olamaz.");
             Name = name.Trim();
             TaxNumber = taxNumber;
-            Phone = phone;
             Address = address;
         }
 

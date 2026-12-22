@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
-import { AlertTriangle, Phone, Wrench } from 'lucide-react'
+import { AlertTriangle, Wrench } from 'lucide-react'
 import { api } from '../../lib/api'
 import { dateTimeTr, num, tl } from '../../lib/format'
 import type { Dashboard } from '../../lib/types'
@@ -72,7 +72,6 @@ export function DashboardPage() {
               {d.driversWithoutLogToday.map((x) => (
                 <li key={x.driverId} className="flex items-center justify-between py-2 text-sm">
                   <span>{x.fullName}</span>
-                  {x.phoneNumber && <a href={`tel:${x.phoneNumber}`} className="flex items-center gap-1 font-semibold text-brand-600"><Phone className="size-4" />Ara</a>}
                 </li>
               ))}
             </ul>

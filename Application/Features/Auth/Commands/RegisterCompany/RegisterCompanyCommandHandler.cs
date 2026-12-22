@@ -13,15 +13,17 @@ namespace Application.Features.Auth.Commands.RegisterCompany
     {
         private readonly IRepository<Company> _companyRepository;
         private readonly IUserRepository _userRepository;
+        private readonly ICompanyMemberRepository _memberRepository;
         private readonly IPasswordHasher _passwordHasher;
         private readonly IJwtTokenService _jwtTokenService;
         private readonly IUnitOfWork _unitOfWork;
 
-        public RegisterCompanyCommandHandler(IRepository<Company> companyRepository, IUserRepository userRepository,
+        public RegisterCompanyCommandHandler(IRepository<Company> companyRepository, IUserRepository userRepository, ICompanyMemberRepository memberRepository,
             IPasswordHasher passwordHasher, IJwtTokenService jwtTokenService, IUnitOfWork unitOfWork)
         {
             _companyRepository = companyRepository;
             _userRepository = userRepository;
+            _memberRepository = memberRepository;
             _passwordHasher = passwordHasher;
             _jwtTokenService = jwtTokenService;
             _unitOfWork = unitOfWork;
@@ -29,21 +31,21 @@ namespace Application.Features.Auth.Commands.RegisterCompany
 
         public async Task<AuthResponse> Handle(RegisterCompanyCommand request, CancellationToken cancellationToken)
         {
-            var phone = User.NormalizePhone(request.PhoneNumber);
-            if (await _userRepository.PhoneExistsAsync(phone, null, cancellationToken))
-                throw new BusinessRuleException("Bu telefon numarası ile kayıtlı bir kullanıcı zaten var.");
+            var email = User.NormalizeEmail(request.Email);
+            if (await _userRepository.GetByEmailAsync(email, cancellationToken) is not null)
+                throw new BusinessRuleException("Bu e-posta ile kayıtlı bir hesap zaten var.");
 
-            var company = Company.Create(request.CompanyName, phone);
-            var owner = User.Create(company.Id, request.FullName, phone, request.Email,
-                _passwordHasher.Hash(request.Password), UserRole.Owner, null, mustChangePassword: false);
-            owner.RecordLogin();
+            var company = Company.Create(request.CompanyName);
+            var owner = User.CreateManager(request.FullName, email, _passwordHasher.Hash(request.Password), mustChangePassword: false);
+            var member = CompanyMember.CreateManager(company.Id, owner.Id, UserRole.Owner);
 
             _companyRepository.Add(company);
             _userRepository.Add(owner);
+            _memberRepository.Add(member);
+            var membership = new UserMembership(member, company);
+            var response = _jwtTokenService.SignIn(owner, membership, [membership]);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
-
-            var (token, expiresAt) = _jwtTokenService.CreateToken(owner);
-            return new AuthResponse { Token = token, ExpiresAt = expiresAt, User = AuthMapper.ToDto(owner, company) };
+            return response;
         }
     }
 }

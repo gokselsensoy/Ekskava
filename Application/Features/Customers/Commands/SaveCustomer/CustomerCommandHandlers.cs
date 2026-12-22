@@ -23,7 +23,7 @@ namespace Application.Features.Customers.Commands.SaveCustomer
         public async Task<Guid> Handle(CreateCustomerCommand r, CancellationToken cancellationToken)
         {
             _currentUser.EnsureManager();
-            var customer = Customer.Create(_currentUser.RequireCompanyId(), r.Name, r.ContactName, r.Phone, r.TaxNumber, r.Notes);
+            var customer = Customer.Create(_currentUser.RequireCompanyId(), r.Name, r.ContactName, r.TaxNumber, r.Notes);
             _repository.Add(customer);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
             return customer.Id;
@@ -47,7 +47,7 @@ namespace Application.Features.Customers.Commands.SaveCustomer
         {
             _currentUser.EnsureManager();
             var customer = await _repository.GetByIdAsync(r.Id, cancellationToken) ?? throw new NotFoundException(nameof(Customer), r.Id);
-            customer.Update(r.Name, r.ContactName, r.Phone, r.TaxNumber, r.Notes);
+            customer.Update(r.Name, r.ContactName, r.TaxNumber, r.Notes);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
     }

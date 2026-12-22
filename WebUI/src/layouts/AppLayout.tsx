@@ -2,11 +2,11 @@ import { useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
-  Bell, Building2, ClipboardList, Fuel, Gauge, HardHat, Home, LogOut, Menu, Receipt, Settings, ShieldAlert,
+  Bell, Building2, Check, ChevronsUpDown, ClipboardList, Fuel, Gauge, HardHat, Home, LogOut, Menu, Receipt, Settings, ShieldAlert,
   Truck, UserCog, Users, Wallet, HandCoins, BarChart3, MapPin, type LucideIcon,
 } from 'lucide-react'
 import { useAuth } from '../lib/auth'
-import { useRealtime } from '../lib/hooks'
+import { useAction, useRealtime } from '../lib/hooks'
 import { api } from '../lib/api'
 import { L } from '../lib/format'
 import { cx, Sheet } from '../components/ui'
@@ -44,6 +44,8 @@ const driverNav: NavItem[] = [
 export function AppLayout() {
   const { user, isManager, isOwner, logout } = useAuth()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [companyOpen, setCompanyOpen] = useState(false)
+  const multi = (user?.companies.length ?? 0) > 1
   const location = useLocation()
   useRealtime(!!user, isManager)
 
@@ -70,7 +72,9 @@ export function AppLayout() {
       <aside className="bg-olive-panel fixed inset-y-0 left-0 z-30 hidden w-[248px] flex-col px-3.5 py-5 text-cream lg:flex">
         <div className="px-1.5 pb-5">
           <Logo onDark />
-          <div className="mt-1.5 truncate pl-0.5 text-xs text-cream/50">{user?.companyName}</div>
+          {multi
+            ? <button onClick={() => setCompanyOpen(true)} className="mt-2.5 flex w-full items-center gap-2 rounded-xl bg-cream/10 px-3 py-2 text-left text-[13px] font-semibold hover:bg-cream/15"><span className="min-w-0 flex-1 truncate">{user?.companyName}</span><ChevronsUpDown className="size-4 flex-none text-cream/60" /></button>
+            : <div className="mt-1.5 truncate pl-0.5 text-xs text-cream/50">{user?.companyName}</div>}
         </div>
         <nav className="flex-1 space-y-[18px] overflow-y-auto">
           {sections.map((sec) => (
@@ -102,7 +106,9 @@ export function AppLayout() {
       <header className="bg-olive-panel sticky top-0 z-20 flex items-center justify-between px-4 py-3 text-cream lg:hidden" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
         <div className="min-w-0">
           <Logo onDark size={30} />
-          <div className="max-w-56 truncate pl-0.5 text-xs text-cream/50">{user?.companyName}</div>
+          {multi
+            ? <button onClick={() => setCompanyOpen(true)} className="mt-1 flex max-w-60 items-center gap-1.5 rounded-lg bg-cream/10 px-2.5 py-1.5 text-[13px] font-semibold"><span className="truncate">{user?.companyName}</span><ChevronsUpDown className="size-3.5 flex-none text-cream/60" /></button>
+            : <div className="max-w-56 truncate pl-0.5 text-xs text-cream/50">{user?.companyName}</div>}
         </div>
         <button onClick={() => setMenuOpen(true)} className="bg-gold grid size-10 place-items-center rounded-full text-[13px] font-bold text-stone-900" aria-label="Menü">{initials || <Menu className="size-5" />}</button>
       </header>
@@ -134,6 +140,7 @@ export function AppLayout() {
         </div>
       </nav>
 
+      <CompanySheet open={companyOpen} onClose={() => setCompanyOpen(false)} />
       <Sheet open={menuOpen} onClose={() => setMenuOpen(false)} title={user?.fullName ?? 'Menü'}>
         {sections.map((sec) => (
           <div key={sec} className="mb-4">
@@ -156,5 +163,26 @@ export function AppLayout() {
         <div className="mt-3 flex items-center justify-center gap-1 text-xs text-stone-500"><Building2 className="size-3" />{user?.companyName}</div>
       </Sheet>
     </div>
+  )
+}
+
+/** Birden fazla patronla çalışan operatör: hangi şirkete kayıt gireceğini buradan seçer. */
+function CompanySheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { user, switchCompany } = useAuth()
+  const go = useAction((id: string) => switchCompany(id))
+  return (
+    <Sheet open={open} onClose={onClose} title="Şirket seç" description="Girdiğiniz kayıtlar seçili şirkete eklenir.">
+      <div className="space-y-2">
+        {user?.companies.map((c) => {
+          const current = c.id === user.companyId
+          return (
+            <button key={c.id} disabled={go.isPending} onClick={() => (current ? onClose() : go.mutate(c.id))}
+              className={cx('flex w-full items-center gap-3 rounded-[14px] border p-3.5 text-left font-semibold', current ? 'border-brand-400 bg-brand-400/10' : 'border-stone-200 bg-white')}>
+              <Building2 className="size-5 flex-none text-stone-500" /><span className="min-w-0 flex-1 truncate">{c.name}</span>{current && <Check className="size-5 flex-none text-brand-600" />}
+            </button>
+          )
+        })}
+      </div>
+    </Sheet>
   )
 }

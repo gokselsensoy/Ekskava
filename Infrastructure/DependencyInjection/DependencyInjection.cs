@@ -29,6 +29,7 @@ namespace Infrastructure.DependencyInjection
             // Command tarafı (aggregate repository'leri)
             services.AddScoped(typeof(IRepository<>), typeof(BaseRepository<>));
             services.AddScoped<IUserRepository, UserRepository>();
+            services.AddScoped<ICompanyMemberRepository, CompanyMemberRepository>();
             services.AddScoped<IDriverRepository, DriverRepository>();
             services.AddScoped<IAlertRuleRepository, AlertRuleRepository>();
             services.AddScoped<IWorkLogRepository, WorkLogRepository>();

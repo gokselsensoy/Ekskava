@@ -8,8 +8,9 @@ interface AuthState {
   loading: boolean
   isManager: boolean
   isOwner: boolean
-  login: (phoneNumber: string, password: string) => Promise<void>
-  register: (data: { companyName: string; fullName: string; phoneNumber: string; email?: string; password: string }) => Promise<void>
+  login: (login: string, password: string) => Promise<void>
+  register: (data: { companyName: string; fullName: string; email: string; password: string }) => Promise<void>
+  switchCompany: (companyId: string) => Promise<void>
   logout: () => void
   refresh: () => Promise<void>
 }
@@ -55,8 +56,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     loading,
     isManager: user?.role === 'Owner' || user?.role === 'Manager',
     isOwner: user?.role === 'Owner',
-    login: async (phoneNumber, password) => apply(await api.post<AuthResponse>('/auth/login', { phoneNumber, password })),
+    login: async (login, password) => apply(await api.post<AuthResponse>('/auth/login', { login, password })),
     register: async (data) => apply(await api.post<AuthResponse>('/auth/register', data)),
+    switchCompany: async (companyId) => {
+      const res = await api.post<AuthResponse>('/auth/switch-company', { companyId })
+      tokenStore.set(res.token)
+      // Tam yenileme: açık formlar, önbellek ve canlı bildirim bağlantısı önceki şirkette kalmasın.
+      window.location.assign('/')
+    },
     logout,
     refresh,
     // eslint-disable-next-line react-hooks/exhaustive-deps

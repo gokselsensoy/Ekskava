@@ -96,7 +96,7 @@ export function AccountPage() {
   const canSeeStatement = !isManager && user?.showEarningsToDrivers
   return (
     <div className="space-y-6">
-      <PageHeader title="Hesabım" subtitle={`${user?.fullName} · ${L.role[user?.role ?? '']} · ${user?.phoneNumber}`} />
+      <PageHeader title="Hesabım" subtitle={`${user?.fullName} · ${L.role[user?.role ?? '']} · ${user?.username ?? user?.email}`} />
       {canSeeStatement && <MyStatement />}
       <ChangePassword />
     </div>

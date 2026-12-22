@@ -1,3 +1,5 @@
+using Application.Features.Users.Queries.CheckOperatorEmail;
+using Microsoft.AspNetCore.RateLimiting;
 using Application.Features.Companies.Commands.UpdateCompanySettings;
 using Application.Features.Companies.DTOs;
 using Application.Features.Companies.Queries.GetCompanySettings;
@@ -45,6 +47,11 @@ namespace WebApi.Controllers
 
         [HttpPost]
         public async Task<ActionResult<Guid>> Create([FromBody] CreateUserCommand command) => Ok(await Sender.Send(command));
+
+        /// <summary>Operatör eklerken: bu e-postanın hesabı var mı? (E-posta adres satırına yazılmasın diye POST.)</summary>
+        [EnableRateLimiting("lookup")]
+        [HttpPost("check-operator-email")]
+        public async Task<ActionResult<OperatorEmailCheckDto>> CheckOperatorEmail([FromBody] CheckOperatorEmailQuery query) => Ok(await Sender.Send(query));
 
         [HttpPut("{id:guid}")]
         public async Task<IActionResult> Update(Guid id, [FromBody] UpdateUserCommand command)

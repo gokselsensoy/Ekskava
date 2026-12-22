@@ -4,7 +4,6 @@ namespace Application.Features.Drivers.DTOs
     {
         public Guid Id { get; set; }
         public string FullName { get; set; } = default!;
-        public string? PhoneNumber { get; set; }
         public string EmploymentType { get; set; } = default!;
         public string? SubcontractorName { get; set; }
         public bool IsActive { get; set; }
@@ -32,6 +31,9 @@ namespace Application.Features.Drivers.DTOs
         public string? LicenseInfo { get; set; }
         public string? Notes { get; set; }
         public Guid? UserId { get; set; }
+        /// <summary>Operatörün giriş adı ve e-postası (hesabı varsa).</summary>
+        public string? Username { get; set; }
+        public string? Email { get; set; }
         public List<DriverRateDto> Rates { get; set; } = new();
     }
 

@@ -80,6 +80,12 @@ namespace WebApi.Middleware
                     response = new { title = "Conflict", status = (int)statusCode, detail = "Kayıt siz işlem yaparken değişti. Sayfayı yenileyip tekrar deneyin." };
                     break;
 
+                // Aynı anda iki kişi aynı e-posta / kullanıcı adını almaya çalışırsa benzersizlik kuralı burada yakalanır.
+                case DbUpdateException { InnerException: System.Data.Common.DbException { SqlState: "23505" } }:
+                    statusCode = HttpStatusCode.Conflict; // 409
+                    response = new { title = "Conflict", status = (int)statusCode, detail = "Bu bilgi az önce başka bir kayıtta kullanıldı. Kontrol edip tekrar deneyin." };
+                    break;
+
                 default:
                     statusCode = HttpStatusCode.InternalServerError; // 500
                     response = new

@@ -8,12 +8,19 @@ ProjectBase şablonundan türetildi (.NET 10, Clean Architecture):
 
 | Proje | İçerik |
 |---|---|
-| `Domain` | Aggregate'ler (Company, User, Driver+DriverRate, Machine, Site, Customer, WorkLog, FuelEntry, Expense, DriverPayment, MaintenanceRecord, AlertRule, Alert, RecordRevision), value object'ler (PaySnapshot, FieldChange), domain event'ler, `WorkPayCalculator` |
+| `Domain` | Aggregate'ler (Company, User, CompanyMember, Driver+DriverRate, Machine, Site, Customer, WorkLog, FuelEntry, Expense, DriverPayment, MaintenanceRecord, AlertRule, Alert, RecordRevision), value object'ler (PaySnapshot, FieldChange), domain event'ler, `WorkPayCalculator` |
 | `Application` | CQRS (MediatR), FluentValidation, AutoMapper, sayfalama, olay işleyiciler (uyarı kuralları, sayaç güncelleme, revizyon yazma, SignalR bildirimleri), Hangfire günlük kontrol işi, raporlar |
 | `Infrastructure` | EF Core 10 + PostgreSQL, adlandırılmış sorgu filtreleri (`SoftDelete`, `Tenant`), sorgu repository'leri (projeksiyonlu okuma) |
 | `Integration` | JWT, şifre hash, oturumdaki kullanıcı |
 | `WebApi` | Controller'lar, SignalR hub (`/notification-hub`), global hata middleware'i, Hangfire, rate limit |
 | `WebUI` | React 19 + Vite + TypeScript + Tailwind v4, React Query, SignalR istemcisi — mobil öncelikli, PWA manifest'li |
+
+## Hesaplar ve giriş
+
+- **Patron / yönetici:** e-posta ve şifre ile girer. E-posta sistem genelinde benzersizdir.
+- **Operatör:** hesabını patronu açar; yalnızca kullanıcı adı ve şifre ile girer. E-posta gönderilmez, hesabı tanımak için tutulur.
+- Hesap (`User`) şirketten bağımsızdır; şirketteki rolü ve operatör kartı `CompanyMember` ile bağlanır. Aynı e-postayı ikinci bir patron eklerse yeni hesap açılmaz, mevcut hesap bağlanır ve şifre belirlenemez. Operatör üst menüden şirket değiştirir.
+- Birden fazla şirkete bağlı hesabın şifresi, e-postası ve kullanıcı adı patronlar tarafından değiştirilemez.
 
 ## Çalıştırma (geliştirme)
 

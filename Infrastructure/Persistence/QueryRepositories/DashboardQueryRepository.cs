@@ -63,7 +63,7 @@ namespace Infrastructure.Persistence.QueryRepositories
             dto.DriversWithoutLogToday = await NotDeleted(_context.Drivers).AsNoTracking()
                 .Where(d => d.IsActive && d.UserId != null && !NotDeleted(_context.WorkLogs).Any(w => w.DriverId == d.Id && w.WorkDate == today))
                 .OrderBy(d => d.FullName)
-                .Select(d => new DriverNoLogDto { DriverId = d.Id, FullName = d.FullName, PhoneNumber = d.PhoneNumber })
+                .Select(d => new DriverNoLogDto { DriverId = d.Id, FullName = d.FullName })
                 .ToListAsync(ct);
 
             var users = _context.Users.IgnoreQueryFilters([QueryFilters.SoftDelete]);

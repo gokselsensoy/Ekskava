@@ -6,7 +6,7 @@ namespace Application.Features.Auth.Commands.Login
     {
         public LoginCommandValidator()
         {
-            RuleFor(x => x.PhoneNumber).NotEmpty().WithMessage("Telefon gereklidir.");
+            RuleFor(x => x.Login).NotEmpty().WithMessage("E-posta veya kullanıcı adı gereklidir.");
             RuleFor(x => x.Password).NotEmpty().WithMessage("Şifre gereklidir.");
         }
     }

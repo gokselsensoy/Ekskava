@@ -1,5 +1,6 @@
 using Application.Features.Alerts.Jobs;
 using Application.Features.Records.Services;
+using Application.Features.Users.Services;
 using Application.Pipelines;
 using Application.Pipelines.Application.Pipelines;
 using FluentValidation;
@@ -34,6 +35,7 @@ namespace Application.DependencyInjection
             services.AddTransient(typeof(IPipelineBehavior<,>), typeof(TransactionPipelineBehaviour<,>));
 
             services.AddScoped<RecordLoader>();
+            services.AddScoped<OperatorAccountService>();
             services.AddScoped<DailyChecksJob>();
 
             return services;

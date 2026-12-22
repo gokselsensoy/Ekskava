@@ -18,17 +18,17 @@ namespace Integration.Services
             _settings = settings.Value;
         }
 
-        public (string Token, DateTime ExpiresAt) CreateToken(User user)
+        public (string Token, DateTime ExpiresAt) CreateToken(User user, CompanyMember member)
         {
             var claims = new List<Claim>
             {
                 new(CurrentUserService.UserIdClaim, user.Id.ToString()),
                 new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
-                new(CurrentUserService.CompanyIdClaim, user.CompanyId.ToString()),
-                new(ClaimTypes.Role, user.Role.ToString()),
+                new(CurrentUserService.CompanyIdClaim, member.CompanyId.ToString()),
+                new(ClaimTypes.Role, member.Role.ToString()),
                 new(ClaimTypes.Name, user.FullName)
             };
-            if (user.DriverId is { } driverId) claims.Add(new Claim(CurrentUserService.DriverIdClaim, driverId.ToString()));
+            if (member.DriverId is { } driverId) claims.Add(new Claim(CurrentUserService.DriverIdClaim, driverId.ToString()));
 
             var expires = DateTime.UtcNow.AddDays(_settings.ExpiryDays);
             var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_settings.Secret));

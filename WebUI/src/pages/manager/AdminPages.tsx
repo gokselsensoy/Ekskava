@@ -8,6 +8,7 @@ import { useAction, useLookups } from '../../lib/hooks'
 import { dateTimeTr, dateTr, L, label, num, numStr, options, parseNum, presetRange, tl, todayIso } from '../../lib/format'
 import type { Alert, AlertRule, CompanySettings, DriverPayment, DriverPaymentSummary, Paged, PagedWithSummary, UserItem } from '../../lib/types'
 import { Badge, Button, Card, confirmAction, cx, Empty, ErrorBox, Field, Input, NumInput, PageHeader, Pager, RangePicker, Select, Sheet, Spinner, Stat, Table, Tabs, Textarea, Toggle } from '../../components/ui'
+import { useOperatorAccount } from '../../components/OperatorAccount'
 import { toast } from '../../components/toast'
 
 /* ============================ ÖDEMELER ============================ */
@@ -255,23 +256,23 @@ export function UsersPage() {
       <PageHeader title="Kullanıcılar" subtitle="Sisteme giriş yapabilen kişiler (yönetici ve operatör hesapları)"
         actions={<Button onClick={() => setForm({})}><Plus className="size-4" /> Kullanıcı ekle</Button>} />
       {q.isLoading ? <Spinner /> : q.error ? <ErrorBox error={q.error} /> : (
-        <Table head={['Ad', 'Telefon', 'Rol', 'Durum', 'Son giriş', '']}>
+        <Table head={['Ad', 'Giriş bilgisi', 'Rol', 'Durum', 'Son giriş', '']}>
           {q.data!.map((u) => (
             <tr key={u.id}>
-              <td className="font-medium">{u.fullName}</td><td>{u.phoneNumber}</td><td>{L.role[u.role]}</td>
+              <td className="font-medium">{u.fullName}</td><td>{u.username ? <><div className="font-medium">{u.username}</div><div className="text-xs text-stone-500">{u.email}</div></> : u.email}</td><td>{L.role[u.role]}{u.isShared && <> <Badge tone="blue">Ortak hesap</Badge></>}</td>
               <td>{u.isActive ? <Badge tone="green">Aktif</Badge> : <Badge tone="red">Pasif</Badge>}</td>
               <td>{u.lastLoginAt ? dateTimeTr(u.lastLoginAt) : '—'}</td>
               <td className="flex gap-1">
                 {(isOwner || u.role !== 'Owner') && <>
                   <Button size="sm" variant="ghost" onClick={() => setForm({ u })}><Pencil className="size-4" /></Button>
-                  <Button size="sm" variant="ghost" onClick={() => setReset(u)} title="Şifre sıfırla"><KeyRound className="size-4" /></Button>
+                  {!u.isShared && <Button size="sm" variant="ghost" onClick={() => setReset(u)} title="Şifre sıfırla"><KeyRound className="size-4" /></Button>}
                 </>}
               </td>
             </tr>
           ))}
         </Table>
       )}
-      <p className="mt-2 text-xs text-stone-500">Operatör hesabı en kolay “Operatörler” sayfasında operatör eklerken açılır.</p>
+      <p className="mt-2 text-xs text-stone-500">Patron ve yöneticiler e-posta, operatörler kullanıcı adıyla girer. “Ortak hesap” başka bir şirkete de bağlıdır; şifresini yalnızca kendisi değiştirebilir.</p>
       {form && <UserForm u={form.u} onClose={() => setForm(null)} />}
       {reset && <ResetPassword u={reset} onClose={() => setReset(null)} />}
     </div>
@@ -281,25 +282,38 @@ export function UsersPage() {
 function UserForm({ u, onClose }: { u?: UserItem; onClose: () => void }) {
   const { isOwner } = useAuth()
   const { data: lk } = useLookups()
-  const [f, setF] = useState({ fullName: u?.fullName ?? '', phoneNumber: u?.phoneNumber ?? '', email: u?.email ?? '', password: '', role: u?.role ?? 'Manager', driverId: u?.driverId ?? '', isActive: u?.isActive ?? true })
+  const [f, setF] = useState({ fullName: u?.fullName ?? '', email: u?.email ?? '', username: u?.username ?? '', password: '', role: u?.role ?? (isOwner ? 'Manager' : 'Driver'), driverId: u?.driverId ?? '', isActive: u?.isActive ?? true })
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((s) => ({ ...s, [k]: e.target.value }))
-  const roles: Record<string, string> = isOwner ? { Owner: 'Patron', Manager: 'Yönetici', Driver: 'Operatör' } : { Manager: 'Yönetici', Driver: 'Operatör' }
-  const save = useAction(() => u
-    ? api.put(`/users/${u.id}`, { fullName: f.fullName, email: f.email || null, role: f.role, isActive: f.isActive })
-    : api.post('/users', { fullName: f.fullName, phoneNumber: f.phoneNumber, email: f.email || null, password: f.password, role: f.role, driverId: f.role === 'Driver' ? f.driverId || null : null }),
-  { success: 'Kullanıcı kaydedildi', invalidate: ['users', 'drivers'], onSuccess: onClose })
+  const isDriver = f.role === 'Driver'
+  const drivers = lk?.drivers ?? []
+  const account = useOperatorAccount(drivers.find((d) => d.id === f.driverId)?.name ?? '')
+  const roles: Record<string, string> = u
+    ? (isDriver ? { Driver: 'Operatör' } : { Owner: 'Patron', Manager: 'Yönetici' })
+    : (isOwner ? { Owner: 'Patron', Manager: 'Yönetici', Driver: 'Operatör' } : { Driver: 'Operatör' })
+  const save = useAction(() => {
+    if (u) return api.put(`/users/${u.id}`, { fullName: f.fullName, email: f.email, username: f.username || null, role: f.role, isActive: f.isActive })
+    if (isDriver) return api.post('/users', { ...account.body(), role: 'Driver', driverId: f.driverId })
+    return api.post('/users', { fullName: f.fullName, email: f.email, password: f.password, role: f.role })
+  }, { success: 'Kullanıcı kaydedildi', invalidate: ['users', 'drivers', 'driver'], onSuccess: onClose })
+  const submit = () => {
+    const problem = !u && isDriver ? (f.driverId ? account.problem() : 'Operatör seçin') : null
+    if (problem) toast.error(problem); else save.mutate(undefined)
+  }
   return (
-    <Sheet open onClose={onClose} title={u ? 'Kullanıcıyı düzenle' : 'Kullanıcı ekle'} description="Kullanıcı telefon numarası ve şifresiyle giriş yapar." footer={<Button className="w-full" size="lg" loading={save.isPending} onClick={() => save.mutate(undefined)}>Kaydet</Button>}>
+    <Sheet open onClose={onClose} title={u ? 'Kullanıcıyı düzenle' : 'Kullanıcı ekle'} description={isDriver ? 'Operatör kullanıcı adı ve şifresiyle giriş yapar.' : 'E-posta ve şifresiyle giriş yapar.'} footer={<Button className="w-full" size="lg" loading={save.isPending} onClick={submit}>Kaydet</Button>}>
       <div className="space-y-3">
-        <Field label="Ad soyad"><Input value={f.fullName} onChange={set('fullName')} /></Field>
-        {!u && <Field label="Telefon (giriş)"><Input type="tel" value={f.phoneNumber} onChange={set('phoneNumber')} /></Field>}
-        <Field label="E-posta"><Input type="email" value={f.email} onChange={set('email')} /></Field>
-        {!u && <Field label="Şifre"><Input value={f.password} onChange={set('password')} placeholder="En az 6 karakter" /></Field>}
         <Field label="Rol"><Select value={f.role} onChange={set('role')} options={options(roles)} /></Field>
-        {!u && f.role === 'Driver' && (
-          <Field label="Bağlı operatör kaydı" hint="Hesabı olmayan operatörü seçin"><Select value={f.driverId} onChange={set('driverId')} placeholder="Seçin" options={(lk?.drivers ?? []).map((d) => ({ value: d.id, label: d.name }))} /></Field>
-        )}
-        {u && <Toggle checked={f.isActive} onChange={(v) => setF({ ...f, isActive: v })} label="Aktif" hint="Pasif kullanıcı giriş yapamaz" />}
+        {!u && isDriver ? <>
+          <Field label="Bağlı operatör kaydı" hint="Hesabı olmayan operatörü seçin"><Select value={f.driverId} onChange={set('driverId')} placeholder="Seçin" options={drivers.map((d) => ({ value: d.id, label: d.name }))} /></Field>
+          {account.fields}
+        </> : <>
+          {isDriver
+            ? <Field label="Kullanıcı adı"><Input value={f.username} onChange={set('username')} autoCapitalize="none" spellCheck={false} disabled={u?.isShared} /></Field>
+            : <Field label="Ad soyad"><Input value={f.fullName} onChange={set('fullName')} /></Field>}
+          <Field label="E-posta" hint={u?.isShared ? 'Hesap başka bir şirkete de bağlı; e-posta ve kullanıcı adı değiştirilemez.' : undefined}><Input type="email" value={f.email} onChange={set('email')} disabled={u?.isShared} /></Field>
+        </>}
+        {!u && !isDriver && <Field label="İlk şifre" hint="Kişiye siz iletin"><Input value={f.password} onChange={set('password')} placeholder="En az 6 karakter" /></Field>}
+        {u && <Toggle checked={f.isActive} onChange={(v) => setF({ ...f, isActive: v })} label="Aktif" hint="Pasif kullanıcı bu şirkete giriş yapamaz" />}
       </div>
     </Sheet>
   )
@@ -322,14 +336,14 @@ export function SettingsPage() {
   const [f, setF] = useState<Record<string, string | boolean> | null>(null)
   useEffect(() => {
     if (q.data && !f) setF({
-      name: q.data.name, taxNumber: q.data.taxNumber ?? '', phone: q.data.phone ?? '', address: q.data.address ?? '',
+      name: q.data.name, taxNumber: q.data.taxNumber ?? '', address: q.data.address ?? '',
       standardDailyHours: numStr(q.data.standardDailyHours), overtimeMultiplier: numStr(q.data.overtimeMultiplier),
       showEarningsToDrivers: q.data.showEarningsToDrivers, serviceDueWarningHours: String(q.data.serviceDueWarningHours),
     })
   }, [q.data, f])
   const save = useAction(() => api.put('/company/settings', {
     ...f, standardDailyHours: parseNum(f!.standardDailyHours as string), overtimeMultiplier: parseNum(f!.overtimeMultiplier as string),
-    serviceDueWarningHours: parseNum(f!.serviceDueWarningHours as string), taxNumber: f!.taxNumber || null, phone: f!.phone || null, address: f!.address || null,
+    serviceDueWarningHours: parseNum(f!.serviceDueWarningHours as string), taxNumber: f!.taxNumber || null, address: f!.address || null,
   }), { success: 'Ayarlar kaydedildi', invalidate: ['settings'], onSuccess: () => void refresh() })
   if (q.isLoading || !f) return <Spinner />
   const set = (k: string) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
@@ -339,8 +353,7 @@ export function SettingsPage() {
       <Card className="space-y-4">
         <div className="grid grid-cols-2 gap-3">
           <Field label="Şirket adı" className="col-span-2"><Input value={f.name as string} onChange={set('name')} /></Field>
-          <Field label="Vergi no"><Input value={f.taxNumber as string} onChange={set('taxNumber')} /></Field>
-          <Field label="Telefon"><Input value={f.phone as string} onChange={set('phone')} /></Field>
+          <Field label="Vergi no" className="col-span-2"><Input value={f.taxNumber as string} onChange={set('taxNumber')} /></Field>
           <Field label="Adres" className="col-span-2"><Input value={f.address as string} onChange={set('address')} /></Field>
         </div>
         <div className="grid grid-cols-2 gap-3 border-t border-stone-100 pt-4">

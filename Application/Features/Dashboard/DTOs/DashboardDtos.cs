@@ -37,7 +37,6 @@ namespace Application.Features.Dashboard.DTOs
     {
         public Guid DriverId { get; set; }
         public string FullName { get; set; } = default!;
-        public string? PhoneNumber { get; set; }
     }
 
     public class DashboardDto

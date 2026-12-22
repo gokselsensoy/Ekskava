@@ -8,8 +8,8 @@ namespace Application.Features.Auth.Commands.RegisterCompany
     {
         public string CompanyName { get; set; } = default!;
         public string FullName { get; set; } = default!;
-        public string PhoneNumber { get; set; } = default!;
-        public string? Email { get; set; }
+        /// <summary>Giriş için kullanılır; benzersizdir.</summary>
+        public string Email { get; set; } = default!;
         public string Password { get; set; } = default!;
     }
 }

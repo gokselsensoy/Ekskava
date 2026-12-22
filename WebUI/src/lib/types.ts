@@ -8,12 +8,13 @@ export type RecordStatus = 'Pending' | 'Approved'
 export interface CurrentUser {
   userId: string
   fullName: string
-  phoneNumber: string
-  email?: string | null
+  email: string
+  username?: string | null
   role: Role
   driverId?: string | null
   companyId: string
   companyName: string
+  companies: LookupItem[]
   mustChangePassword: boolean
   showEarningsToDrivers: boolean
 }
@@ -65,11 +66,11 @@ export interface FieldChange { field: string; oldValue?: string | null; newValue
 export interface RecordRevision { id: string; changedAt: string; changedByName?: string | null; reason: string; changes: FieldChange[] }
 
 export interface DriverListItem {
-  id: string; fullName: string; phoneNumber?: string | null; employmentType: string; subcontractorName?: string | null
+  id: string; fullName: string; employmentType: string; subcontractorName?: string | null
   isActive: boolean; hasAccount: boolean; currentPayType?: PayType | null; currentRate?: number | null; licenseExpiryDate?: string | null
 }
 export interface DriverRate { id: string; effectiveFrom: string; validUntil?: string | null; payType: PayType; amount: number; overtimeEnabled: boolean; standardDailyHours?: number | null; overtimeHourlyRate?: number | null; note?: string | null }
-export interface DriverDetail extends DriverListItem { licenseInfo?: string | null; notes?: string | null; userId?: string | null; rates: DriverRate[] }
+export interface DriverDetail extends DriverListItem { licenseInfo?: string | null; notes?: string | null; userId?: string | null; username?: string | null; email?: string | null; rates: DriverRate[] }
 
 export interface Machine {
   id: string; name: string; type: string; plateNumber?: string | null; brand?: string | null; model?: string | null; year?: number | null
@@ -80,7 +81,7 @@ export interface Machine {
 }
 export interface MaintenanceRecord { id: string; machineId: string; machineName: string; date: string; type: string; meterReading?: number | null; cost: number; performedBy?: string | null; description?: string | null; resetsServiceCounter: boolean }
 
-export interface Customer { id: string; name: string; contactName?: string | null; phone?: string | null; taxNumber?: string | null; notes?: string | null; activeSiteCount: number }
+export interface Customer { id: string; name: string; contactName?: string | null; taxNumber?: string | null; notes?: string | null; activeSiteCount: number }
 export interface Site { id: string; name: string; customerId?: string | null; customerName?: string | null; address?: string | null; status: string; startDate?: string | null; endDate?: string | null; dumpSite?: string | null; pricePerTrip?: number | null; notes?: string | null }
 
 export interface DriverPayment { id: string; driverId: string; driverName: string; date: string; type: string; amount: number; method: string; description?: string | null; settlementId?: string | null; isSettlementEntry?: boolean }
@@ -94,8 +95,8 @@ export interface Alert {
   resolvedAt?: string | null; resolvedByName?: string | null; resolutionNote?: string | null
 }
 
-export interface UserItem { id: string; fullName: string; phoneNumber: string; email?: string | null; role: Role; driverId?: string | null; isActive: boolean; lastLoginAt?: string | null; createdAt: string }
-export interface CompanySettings { id: string; name: string; taxNumber?: string | null; phone?: string | null; address?: string | null; standardDailyHours: number; overtimeMultiplier: number; showEarningsToDrivers: boolean; serviceDueWarningHours: number }
+export interface UserItem { id: string; fullName: string; email: string; username?: string | null; role: Role; driverId?: string | null; isActive: boolean; isShared: boolean; lastLoginAt?: string | null; createdAt: string }
+export interface CompanySettings { id: string; name: string; taxNumber?: string | null; address?: string | null; standardDailyHours: number; overtimeMultiplier: number; showEarningsToDrivers: boolean; serviceDueWarningHours: number }
 
 export interface PeriodTotals { hours: number; workLogCount: number; activeDrivers: number; trips: number; fuelLiters: number; fuelAmount: number; expenseAmount: number; driverCost: number; billingAmount: number }
 export interface Dashboard {
@@ -103,7 +104,7 @@ export interface Dashboard {
   pendingWorkLogs: number; pendingFuelEntries: number; pendingExpenses: number; openAlerts: number; criticalAlerts: number
   last14Days: { date: string; hours: number; fuelLiters: number; fuelAmount: number }[]
   serviceDueMachines: { machineId: string; name: string; currentMeterReading: number; nextServiceAt: number; remaining: number }[]
-  driversWithoutLogToday: { driverId: string; fullName: string; phoneNumber?: string | null }[]
+  driversWithoutLogToday: { driverId: string; fullName: string }[]
   recentAlerts: Alert[]
 }
 export interface DriverDashboard {
@@ -166,3 +167,5 @@ export interface SiteStatement {
   machineTotals: { machineName: string; hours: number; trips: number; billingAmount: number }[]
   totalHours: number; totalTrips: number; hourlyBilling: number; tripBilling: number; totalBilling: number; pendingRecords: number
 }
+
+export type OperatorEmailStatus = 'New' | 'Existing' | 'AlreadyMember' | 'NotAvailable'

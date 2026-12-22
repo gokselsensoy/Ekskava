@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Phone, Plus, Trash2, Wrench, Pencil, UserCheck } from 'lucide-react'
+import { Plus, Trash2, Wrench, Pencil, UserCheck } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useAction, useLookups } from '../../lib/hooks'
 import { dateTr, L, label, num, numStr, options, parseNum, presetRange, tl, todayIso } from '../../lib/format'
@@ -9,6 +9,7 @@ import type { CompanySettings, Customer, DriverDetail, DriverListItem, DriverRat
 import { Badge, Button, Card, confirmAction, cx, Empty, ErrorBox, Field, FormSection, Input, NumInput, PageHeader, Pager, Select, Sheet, Spinner, Table, Tabs, Textarea, Toggle } from '../../components/ui'
 import { toast } from '../../components/toast'
 import { DetailRow } from '../../components/RecordDetail'
+import { useOperatorAccount } from '../../components/OperatorAccount'
 
 const MD = ['lookups', 'drivers', 'machines', 'sites', 'customers', 'dashboard']
 
@@ -29,7 +30,7 @@ export function DriversPage() {
       <PageHeader title="Operatörler" subtitle="Kadrolu ve dışarıdan kiralanan operatör/şoförler"
         actions={<Button onClick={() => setCreating(true)}><Plus className="size-4" /> Operatör ekle</Button>} />
       <div className="mb-4 flex flex-wrap gap-2">
-        <Input className="max-w-xs" placeholder="Ara (ad, telefon)" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} />
+        <Input className="max-w-xs" placeholder="Ara (ad)" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} />
         <Toggle checked={inactive} onChange={(v) => { setInactive(v); setPage(1) }} label="Pasifleri de göster" />
       </div>
       {q.isLoading ? <Spinner /> : q.error ? <ErrorBox error={q.error} /> : !q.data!.items.length ? <Empty text="Henüz operatör yok." action={<Button onClick={() => setCreating(true)}>İlk operatörü ekle</Button>} /> : (
@@ -37,10 +38,7 @@ export function DriversPage() {
           {q.data!.items.map((d) => (
             <Card key={d.id} onClick={() => setOpenId(d.id)} className="p-3">
               <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="truncate font-semibold">{d.fullName}</div>
-                  <div className="text-sm text-stone-500">{d.phoneNumber ?? 'Telefon yok'}</div>
-                </div>
+                <div className="min-w-0 truncate font-semibold">{d.fullName}</div>
                 <div className="text-right">
                   <div className="tabular font-bold">{d.currentRate != null ? tl(d.currentRate) : <span className="text-red-600">Ücret yok</span>}</div>
                   <div className="text-xs text-stone-500">{d.currentPayType ? L.payType[d.currentPayType] : ''}</div>
@@ -65,29 +63,31 @@ export function DriversPage() {
 
 function DriverForm({ onClose, driver }: { onClose: () => void; driver?: DriverDetail }) {
   const [f, setF] = useState({
-    fullName: driver?.fullName ?? '', phoneNumber: driver?.phoneNumber ?? '', employmentType: driver?.employmentType ?? 'Employee',
+    fullName: driver?.fullName ?? '', employmentType: driver?.employmentType ?? 'Employee',
     subcontractorName: driver?.subcontractorName ?? '', licenseInfo: driver?.licenseInfo ?? '', licenseExpiryDate: driver?.licenseExpiryDate ?? '',
     notes: driver?.notes ?? '', isActive: driver?.isActive ?? true,
-    createAccount: true, accountPassword: '',
+    createAccount: false,
   })
+  const account = useOperatorAccount(f.fullName)
   const [pay, setPay] = useState<PayValue>(() => emptyPay(f.employmentType))
   const set = (k: keyof typeof f) => (v: string | boolean) => setF((s) => ({ ...s, [k]: v }))
   const save = useAction(async () => {
     const base = {
-      fullName: f.fullName, phoneNumber: f.phoneNumber || null, employmentType: f.employmentType, subcontractorName: f.subcontractorName || null,
+      fullName: f.fullName, employmentType: f.employmentType, subcontractorName: f.subcontractorName || null,
       licenseInfo: f.licenseInfo || null, licenseExpiryDate: f.licenseExpiryDate || null, notes: f.notes || null,
     }
     if (driver) return api.put(`/drivers/${driver.id}`, { ...base, isActive: f.isActive })
     return api.post('/drivers', {
       ...base,
       initialRate: parseNum(pay.amount) ? { effectiveFrom: todayIso(), ...payBody(pay) } : null,
-      createAccount: f.createAccount && !!f.phoneNumber, accountPassword: f.createAccount ? f.accountPassword : null,
+      account: f.createAccount ? account.body() : null,
     })
-  }, { success: driver ? 'Operatör güncellendi' : 'Operatör eklendi', invalidate: [...MD, 'driver'], onSuccess: onClose })
+  }, { success: driver ? 'Operatör güncellendi' : 'Operatör eklendi', invalidate: [...MD, 'driver', 'users'], onSuccess: onClose })
 
   const submit = () => {
     if (!f.fullName.trim()) return toast.error('Ad soyad girin')
-    if (!driver && f.createAccount && f.phoneNumber && f.accountPassword.length < 6) return toast.error('Giriş şifresi en az 6 karakter olmalı')
+    const problem = !driver && f.createAccount ? account.problem() : null
+    if (problem) return toast.error(problem)
     save.mutate(undefined)
   }
   return (
@@ -95,7 +95,6 @@ function DriverForm({ onClose, driver }: { onClose: () => void; driver?: DriverD
       footer={<Button className="w-full" size="lg" loading={save.isPending} onClick={submit}>Kaydet</Button>}>
       <div className="space-y-3">
         <Field label="Ad soyad *"><Input value={f.fullName} onChange={(e) => set('fullName')(e.target.value)} /></Field>
-        <Field label="Telefon" hint="Operatör bu numarayla giriş yapar"><Input type="tel" inputMode="tel" value={f.phoneNumber} onChange={(e) => set('phoneNumber')(e.target.value)} /></Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Çalışma şekli"><Select value={f.employmentType} onChange={(e) => { set('employmentType')(e.target.value); if (!driver) setPay(emptyPay(e.target.value)) }} options={options(L.employment)} /></Field>
           {f.employmentType === 'Subcontractor' && <Field label="Bağlı olduğu firma"><Input value={f.subcontractorName} onChange={(e) => set('subcontractorName')(e.target.value)} /></Field>}
@@ -107,12 +106,10 @@ function DriverForm({ onClose, driver }: { onClose: () => void; driver?: DriverD
             <FormSection title="Ücret" hint="Boş bırakırsanız sonra operatör kartından belirleyebilirsiniz.">
               <PayFields value={pay} onChange={setPay} />
             </FormSection>
-            {f.phoneNumber && (
-              <div className="rounded-[14px] bg-white p-3 ring-1 ring-stone-200">
-                <Toggle checked={f.createAccount} onChange={set('createAccount')} label="Giriş hesabı oluştur" hint="Operatör telefonundan puantaj/yakıt girebilsin" />
-                {f.createAccount && <Field label="Giriş şifresi"><Input value={f.accountPassword} onChange={(e) => set('accountPassword')(e.target.value)} placeholder="En az 6 karakter" /></Field>}
-              </div>
-            )}
+            <div className="space-y-3 rounded-[14px] bg-white p-3 ring-1 ring-stone-200">
+              <Toggle checked={f.createAccount} onChange={set('createAccount')} label="Giriş hesabı aç" hint="Operatör kendi telefonundan puantaj ve yakıt girebilsin" />
+              {f.createAccount && account.fields}
+            </div>
           </>
         )}
         <Field label="Not"><Textarea value={f.notes} onChange={(e) => set('notes')(e.target.value)} /></Field>
@@ -126,24 +123,25 @@ function DriverDetailSheet({ id, onClose }: { id: string; onClose: () => void })
   const q = useQuery({ queryKey: ['driver', id], queryFn: () => api.get<DriverDetail>(`/drivers/${id}`) })
   const [editing, setEditing] = useState(false)
   const [rateOpen, setRateOpen] = useState(false)
+  const [accountOpen, setAccountOpen] = useState(false)
   const del = useAction(() => api.del(`/drivers/${id}`), { success: 'Operatör silindi', invalidate: MD, onSuccess: onClose })
   const removeRate = useAction((rateId: string) => api.del(`/drivers/${id}/rates/${rateId}`), { success: 'Ücret değişikliği geri alındı', invalidate: ['driver', 'drivers'] })
   const d = q.data
   return (
     <>
-      <Sheet open={!editing && !rateOpen} onClose={onClose} title={d?.fullName ?? 'Operatör'} wide noCancel
+      <Sheet open={!editing && !rateOpen && !accountOpen} onClose={onClose} title={d?.fullName ?? 'Operatör'} wide noCancel
         footer={d && (
           <div className="flex gap-2">
             <Button variant="secondary" className="flex-1" onClick={() => setEditing(true)}><Pencil className="size-4" /> Düzenle</Button>
-            <Button variant="ghost" className="text-red-600" loading={del.isPending} onClick={() => confirmAction('Operatör silinsin mi? Geçmiş kayıtları korunur.') && del.mutate(undefined)}><Trash2 className="size-4" /></Button>
+            <Button variant="ghost" className="text-red-600" loading={del.isPending} onClick={() => confirmAction('Operatör silinsin mi? Geçmiş kayıtları korunur, giriş hesabının şirketinizle bağı kesilir.') && del.mutate(undefined)}><Trash2 className="size-4" /></Button>
           </div>
         )}>
         {q.isLoading || !d ? <Spinner /> : (
           <div className="space-y-4">
             <div className="rounded-[14px] bg-white px-3 ring-1 ring-stone-200">
-              <DetailRow label="Telefon" value={d.phoneNumber ? <a className="font-semibold text-brand-600" href={`tel:${d.phoneNumber}`}><Phone className="mr-1 inline size-4" />{d.phoneNumber}</a> : '—'} />
               <DetailRow label="Çalışma şekli" value={`${label(L.employment, d.employmentType)}${d.subcontractorName ? ` (${d.subcontractorName})` : ''}`} />
-              <DetailRow label="Giriş hesabı" value={d.hasAccount ? 'Var' : 'Yok (Kullanıcılar sayfasından açılabilir)'} />
+              <DetailRow label="Kullanıcı adı" value={d.hasAccount ? d.username ?? '—' : <Button size="sm" variant="secondary" onClick={() => setAccountOpen(true)}><UserCheck className="size-4" /> Giriş hesabı aç</Button>} />
+              {d.email && <DetailRow label="E-posta" value={d.email} />}
               {d.licenseInfo && <DetailRow label="Belge" value={`${d.licenseInfo}${d.licenseExpiryDate ? ` · ${dateTr(d.licenseExpiryDate)}` : ''}`} />}
               {d.notes && <DetailRow label="Not" value={d.notes} />}
             </div>
@@ -159,7 +157,21 @@ function DriverDetailSheet({ id, onClose }: { id: string; onClose: () => void })
       </Sheet>
       {editing && d && <DriverForm driver={d} onClose={() => setEditing(false)} />}
       {rateOpen && d && <RateForm driver={d} onClose={() => setRateOpen(false)} />}
+      {accountOpen && d && <DriverAccountForm driver={d} onClose={() => setAccountOpen(false)} />}
     </>
+  )
+}
+
+function DriverAccountForm({ driver, onClose }: { driver: DriverDetail; onClose: () => void }) {
+  const account = useOperatorAccount(driver.fullName)
+  const save = useAction(() => api.post('/users', { ...account.body(), role: 'Driver', driverId: driver.id }),
+    { success: 'Giriş hesabı bağlandı', invalidate: ['driver', 'drivers', 'users'], onSuccess: onClose })
+  const submit = () => { const p = account.problem(); if (p) toast.error(p); else save.mutate(undefined) }
+  return (
+    <Sheet open onClose={onClose} title={`Giriş hesabı · ${driver.fullName}`} description="Operatör kullanıcı adı ve şifresiyle girip kendi kayıtlarını ekler."
+      footer={<Button className="w-full" size="lg" loading={save.isPending} onClick={submit}>Kaydet</Button>}>
+      {account.fields}
+    </Sheet>
   )
 }
 
@@ -589,7 +601,7 @@ function CustomerList() {
           {q.data.items.map((c) => (
             <Card key={c.id} onClick={() => setForm({ c })} className="p-3">
               <div className="font-semibold">{c.name}</div>
-              <div className="text-sm text-stone-500">{[c.contactName, c.phone].filter(Boolean).join(' · ') || '—'}</div>
+              <div className="text-sm text-stone-500">{c.contactName || '—'}</div>
               <div className="text-xs text-stone-500">{c.activeSiteCount} aktif şantiye</div>
             </Card>
           ))}
@@ -601,10 +613,10 @@ function CustomerList() {
 }
 
 function CustomerForm({ c, onClose }: { c?: Customer; onClose: () => void }) {
-  const [f, setF] = useState({ name: c?.name ?? '', contactName: c?.contactName ?? '', phone: c?.phone ?? '', taxNumber: c?.taxNumber ?? '', notes: c?.notes ?? '' })
+  const [f, setF] = useState({ name: c?.name ?? '', contactName: c?.contactName ?? '', taxNumber: c?.taxNumber ?? '', notes: c?.notes ?? '' })
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((s) => ({ ...s, [k]: e.target.value }))
   const save = useAction(() => {
-    const body = { name: f.name, contactName: f.contactName || null, phone: f.phone || null, taxNumber: f.taxNumber || null, notes: f.notes || null }
+    const body = { name: f.name, contactName: f.contactName || null, taxNumber: f.taxNumber || null, notes: f.notes || null }
     return c ? api.put(`/customers/${c.id}`, body) : api.post('/customers', body)
   }, { success: 'Müşteri kaydedildi', invalidate: MD, onSuccess: onClose })
   const del = useAction(() => api.del(`/customers/${c!.id}`), { success: 'Silindi', invalidate: MD, onSuccess: onClose })
@@ -618,9 +630,8 @@ function CustomerForm({ c, onClose }: { c?: Customer; onClose: () => void }) {
         <Field label="Firma / kişi adı *"><Input value={f.name} onChange={set('name')} /></Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Yetkili"><Input value={f.contactName} onChange={set('contactName')} /></Field>
-          <Field label="Telefon"><Input type="tel" value={f.phone} onChange={set('phone')} /></Field>
+          <Field label="Vergi no"><Input value={f.taxNumber} onChange={set('taxNumber')} /></Field>
         </div>
-        <Field label="Vergi no"><Input value={f.taxNumber} onChange={set('taxNumber')} /></Field>
         <Field label="Not"><Textarea value={f.notes} onChange={set('notes')} /></Field>
       </div>
     </Sheet>

@@ -64,11 +64,13 @@ jobs:
           ASPNETCORE_ENVIRONMENT: Production
           ASPNETCORE_URLS: http://localhost:5219
           Database__AutoMigrate: 'true'
+          RateLimiting__AuthPerMinute: '1000'
         run: |
           (cd publish && dotnet WebApi.dll > ../api.log 2>&1 &)
           for i in $(seq 1 40); do curl -fs http://localhost:5219/health && break; sleep 1; done
           curl -fs http://localhost:5219/settlements | grep -q '<div id="root">'
           python3 tests/e2e/settlements_e2e.py http://localhost:5219
+          python3 tests/e2e/accounts_e2e.py http://localhost:5219
 
       - name: API günlüğü
         if: failure()

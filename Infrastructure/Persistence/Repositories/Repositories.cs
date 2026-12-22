@@ -10,13 +10,33 @@ namespace Infrastructure.Persistence.Repositories
     {
         public UserRepository(ApplicationDbContext context) : base(context) { }
 
-        public Task<User?> GetByPhoneForLoginAsync(string normalizedPhone, CancellationToken cancellationToken = default) =>
-            _context.Users.IgnoreQueryFilters([QueryFilters.Tenant])
-                .FirstOrDefaultAsync(u => u.PhoneNumber == normalizedPhone, cancellationToken);
+        public Task<User?> GetByEmailAsync(string normalizedEmail, CancellationToken cancellationToken = default) =>
+            _context.Users.FirstOrDefaultAsync(u => u.Email == normalizedEmail, cancellationToken);
 
-        public Task<bool> PhoneExistsAsync(string normalizedPhone, Guid? excludeUserId = null, CancellationToken cancellationToken = default) =>
-            _context.Users.IgnoreQueryFilters([QueryFilters.Tenant])
-                .AnyAsync(u => u.PhoneNumber == normalizedPhone && (excludeUserId == null || u.Id != excludeUserId), cancellationToken);
+        public Task<User?> GetByUsernameAsync(string normalizedUsername, CancellationToken cancellationToken = default) =>
+            _context.Users.FirstOrDefaultAsync(u => u.Username == normalizedUsername, cancellationToken);
+    }
+
+    public class CompanyMemberRepository : BaseRepository<CompanyMember>, ICompanyMemberRepository
+    {
+        public CompanyMemberRepository(ApplicationDbContext context) : base(context) { }
+
+        public Task<CompanyMember?> GetInCurrentCompanyAsync(Guid userId, CancellationToken cancellationToken = default) =>
+            _context.CompanyMembers.FirstOrDefaultAsync(m => m.UserId == userId, cancellationToken);
+
+        public async Task<List<UserMembership>> GetActiveMembershipsAsync(Guid userId, CancellationToken cancellationToken = default)
+        {
+            var rows = await (from m in _context.CompanyMembers.IgnoreQueryFilters([QueryFilters.Tenant])
+                              join c in _context.Companies on m.CompanyId equals c.Id
+                              where m.UserId == userId && m.IsActive
+                              orderby m.LastLoginAt.HasValue descending, m.LastLoginAt descending, m.CreatedAt
+                              select new { m, c }).ToListAsync(cancellationToken);
+            return rows.Select(x => new UserMembership(x.m, x.c)).ToList();
+        }
+
+        public Task<bool> IsMemberElsewhereAsync(Guid userId, Guid companyId, CancellationToken cancellationToken = default) =>
+            _context.CompanyMembers.IgnoreQueryFilters([QueryFilters.Tenant])
+                .AnyAsync(m => m.UserId == userId && m.CompanyId != companyId, cancellationToken);
     }
 
     public class DriverRepository : BaseRepository<Driver>, IDriverRepository

@@ -85,6 +85,7 @@ namespace Infrastructure.Persistence.Context
 
         public DbSet<Company> Companies => Set<Company>();
         public DbSet<User> Users => Set<User>();
+        public DbSet<CompanyMember> CompanyMembers => Set<CompanyMember>();
         public DbSet<Driver> Drivers => Set<Driver>();
         public DbSet<DriverRate> DriverRates => Set<DriverRate>();
         public DbSet<Machine> Machines => Set<Machine>();

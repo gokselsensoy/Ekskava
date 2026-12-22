@@ -11,8 +11,8 @@ def req(m, path, body=None, tok=None):
 fails=0
 def ok(c,msg):
     global fails; fails+=not c; print(('PASS ' if c else 'FAIL ')+msg)
-s,j=req('POST','/auth/register',{'companyName':'Test Hafriyat','fullName':'Test Patron','phoneNumber':'05551110001','password':'Test1234!'})
-if s!=200: s,j=req('POST','/auth/login',{'phoneNumber':'05551110001','password':'Test1234!'})
+s,j=req('POST','/auth/register',{'companyName':'Test Hafriyat','fullName':'Test Patron','email':'patron@test.local','password':'Test1234!'})
+if s!=200: s,j=req('POST','/auth/login',{'login':'patron@test.local','password':'Test1234!'})
 T=j['token']
 def get(p): return req('GET',p,tok=T)[1]
 def drv(name,ptype,amt,frm='2026-12-01',emp='Subcontractor',ot=False):
@@ -69,7 +69,7 @@ s,r=req('POST','/settlements',{'driverId':z,'from':'2026-12-01','to':'2026-12-31
 l=get(f'/settlements/due?{P}'); ok(l['totalDue']==17000 - 500,'liste toplamı 16.500 → '+str(l['totalDue'])); print([(x['driverName'],x['netAmount']) for x in l['drivers']])
 # şirketler ayrı
 import random
-s,j2=req('POST','/auth/register',{'companyName':'Diğer','fullName':'Diğer','phoneNumber':'0555%07d'%random.randint(2000000,9999999),'password':'Test1234!'}); 
+s,j2=req('POST','/auth/register',{'companyName':'Diğer','fullName':'Diğer','email':'diger%d@test.local'%random.randint(1,10**9),'password':'Test1234!'}); 
 s,_=req('GET',f'/settlements/due/{a}?{P}',tok=j2['token']); ok(s==404,'başka şirket göremez')
 print('HATA SAYISI',fails)
 sys.exit(1 if fails else 0)

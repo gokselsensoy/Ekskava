@@ -34,17 +34,41 @@ namespace Infrastructure.Persistence.QueryRepositories
     public class UserQueryRepository : IUserQueryRepository
     {
         private readonly ApplicationDbContext _context;
-        private readonly IMapper _mapper;
+        public UserQueryRepository(ApplicationDbContext context) => _context = context;
 
-        public UserQueryRepository(ApplicationDbContext context, IMapper mapper)
+        public async Task<List<UserDto>> GetUsersAsync(CancellationToken cancellationToken = default)
         {
-            _context = context;
-            _mapper = mapper;
-        }
+            var list = await (
+                from m in _context.CompanyMembers.AsNoTracking()
+                join u in _context.Users on m.UserId equals u.Id
+                join d in _context.Drivers on m.DriverId equals (Guid?)d.Id into drivers
+                from d in drivers.DefaultIfEmpty()
+                // Operatörde bu şirketin operatör kartındaki ad gösterilir; hesap başka şirkette farklı adla açılmış olabilir.
+                let name = d != null ? d.FullName : u.FullName
+                orderby m.Role, name
+                select new UserDto
+                {
+                    Id = u.Id,
+                    FullName = name,
+                    Email = u.Email,
+                    Username = u.Username,
+                    Role = m.Role.ToString(),
+                    DriverId = m.DriverId,
+                    IsActive = m.IsActive,
+                    LastLoginAt = m.LastLoginAt,
+                    CreatedAt = m.CreatedAt
+                }).ToListAsync(cancellationToken);
 
-        public Task<List<UserDto>> GetUsersAsync(CancellationToken cancellationToken = default) =>
-            NotDeleted(_context.Users).AsNoTracking().OrderBy(u => u.Role).ThenBy(u => u.FullName)
-                .ProjectTo<UserDto>(_mapper.ConfigurationProvider).ToListAsync(cancellationToken);
+            // DİKKAT: ayrı sorgu olmalı. IgnoreQueryFilters alt sorguda kullanılsa bile sorgunun TAMAMINA uygulanır
+            // ve yukarıdaki listede başka şirketlerin kullanıcıları görünürdü.
+            var ids = list.Select(u => u.Id).ToList();
+            var companyId = _context.CurrentCompanyId;
+            var shared = await _context.CompanyMembers.IgnoreQueryFilters([QueryFilters.Tenant]).AsNoTracking()
+                .Where(m => ids.Contains(m.UserId) && m.CompanyId != companyId)
+                .Select(m => m.UserId).Distinct().ToListAsync(cancellationToken);
+            foreach (var user in list) user.IsShared = shared.Contains(user.Id);
+            return list;
+        }
     }
 
     public class DriverQueryRepository : IDriverQueryRepository
@@ -60,14 +84,13 @@ namespace Infrastructure.Persistence.QueryRepositories
             if (!string.IsNullOrWhiteSpace(request.Search))
             {
                 var like = QueryableExtensions.Like(request.Search);
-                query = query.Where(d => EF.Functions.ILike(d.FullName, like) || (d.PhoneNumber != null && EF.Functions.ILike(d.PhoneNumber, like)));
+                query = query.Where(d => EF.Functions.ILike(d.FullName, like));
             }
 
             return query.OrderBy(d => d.FullName).Select(d => new DriverListItemDto
             {
                 Id = d.Id,
                 FullName = d.FullName,
-                PhoneNumber = d.PhoneNumber,
                 EmploymentType = d.EmploymentType.ToString(),
                 SubcontractorName = d.SubcontractorName,
                 IsActive = d.IsActive,
@@ -83,11 +106,11 @@ namespace Infrastructure.Persistence.QueryRepositories
             var d = await NotDeleted(_context.Drivers).AsNoTracking().Include(x => x.Rates).FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
             if (d is null) return null;
             var current = d.GetRateAt(AppClock.Today);
+            var account = d.UserId is null ? null : await _context.Users.AsNoTracking().Where(u => u.Id == d.UserId).Select(u => new { u.Email, u.Username }).FirstOrDefaultAsync(cancellationToken);
             return new DriverDetailDto
             {
                 Id = d.Id,
                 FullName = d.FullName,
-                PhoneNumber = d.PhoneNumber,
                 EmploymentType = d.EmploymentType.ToString(),
                 SubcontractorName = d.SubcontractorName,
                 IsActive = d.IsActive,
@@ -96,6 +119,8 @@ namespace Infrastructure.Persistence.QueryRepositories
                 LicenseInfo = d.LicenseInfo,
                 Notes = d.Notes,
                 UserId = d.UserId,
+                Username = account?.Username,
+                Email = account?.Email,
                 CurrentPayType = current?.PayType,
                 CurrentRate = current?.Amount,
                 Rates = d.Rates.OrderByDescending(r => r.EffectiveFrom).Select(r => new DriverRateDto
@@ -216,7 +241,6 @@ namespace Infrastructure.Persistence.QueryRepositories
                 Id = c.Id,
                 Name = c.Name,
                 ContactName = c.ContactName,
-                Phone = c.Phone,
                 TaxNumber = c.TaxNumber,
                 Notes = c.Notes,
                 ActiveSiteCount = NotDeleted(_context.Sites).Count(s => s.CustomerId == c.Id && s.Status == SiteStatus.Active)

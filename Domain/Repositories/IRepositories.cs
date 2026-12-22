@@ -6,9 +6,21 @@ namespace Domain.Repositories
 {
     public interface IUserRepository : IRepository<User>
     {
-        /// <summary>Giriş için: tenant filtresi olmadan telefona göre arar.</summary>
-        Task<User?> GetByPhoneForLoginAsync(string normalizedPhone, CancellationToken cancellationToken = default);
-        Task<bool> PhoneExistsAsync(string normalizedPhone, Guid? excludeUserId = null, CancellationToken cancellationToken = default);
+        Task<User?> GetByEmailAsync(string normalizedEmail, CancellationToken cancellationToken = default);
+        Task<User?> GetByUsernameAsync(string normalizedUsername, CancellationToken cancellationToken = default);
+    }
+
+    /// <summary>Kullanıcının bağlı olduğu bir şirket (giriş ve şirket değiştirme için).</summary>
+    public record UserMembership(CompanyMember Member, Company Company);
+
+    public interface ICompanyMemberRepository : IRepository<CompanyMember>
+    {
+        /// <summary>Oturumdaki şirketin üyesi. Başka şirketin kullanıcısı için null döner.</summary>
+        Task<CompanyMember?> GetInCurrentCompanyAsync(Guid userId, CancellationToken cancellationToken = default);
+        /// <summary>Kullanıcının giriş yapabileceği şirketler (tenant filtresi olmadan), en son kullanılan önce.</summary>
+        Task<List<UserMembership>> GetActiveMembershipsAsync(Guid userId, CancellationToken cancellationToken = default);
+        /// <summary>Kullanıcı verilen şirket dışında bir şirkete de bağlı mı (pasif üyelik dahil)?</summary>
+        Task<bool> IsMemberElsewhereAsync(Guid userId, Guid companyId, CancellationToken cancellationToken = default);
     }
 
     public interface IDriverRepository : IRepository<Driver>

@@ -105,12 +105,17 @@ try
     builder.Services.AddAuthorization();
 
     // --- Giriş/kayıt uç noktalarında kaba kuvvet koruması ---
+    var authPerMinute = builder.Configuration.GetValue("RateLimiting:AuthPerMinute", 10);
     builder.Services.AddRateLimiter(options =>
     {
         options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
         options.AddPolicy("auth", httpContext => RateLimitPartition.GetFixedWindowLimiter(
             httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-            _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = authPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+        // Hesap sorgulama: e-posta listesi taramasını yavaşlatır.
+        options.AddPolicy("lookup", httpContext => RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.User.FindFirst("uid")?.Value ?? httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     });
 
     builder.Services.AddSignalR().AddJsonProtocol(o =>
@@ -179,8 +184,8 @@ try
     });
     app.UseRouting();
     app.UseCors("AllowSpecificOrigins");
-    app.UseRateLimiter();
     app.UseAuthentication();
+    app.UseRateLimiter();
     app.UseAuthorization();
 
     app.MapControllers();

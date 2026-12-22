@@ -23,7 +23,7 @@ export function Button({ variant = 'primary', loading, className, children, size
     <button
       {...p}
       disabled={p.disabled || loading}
-      className={cx('inline-flex items-center justify-center gap-2 rounded-full font-semibold transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60', sz, btn[variant], className)}
+      className={cx('inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full font-semibold transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60', sz, btn[variant], className)}
     >
       {loading && <Loader2 className="size-4 animate-spin" />}
       {children}
@@ -32,7 +32,7 @@ export function Button({ variant = 'primary', loading, className, children, size
 }
 
 /* ---------- Form alanları ---------- */
-export function Field({ label, hint, children, className }: { label: string; hint?: ReactNode; children: ReactNode; className?: string }) {
+export function Field({ label, hint, error, children, className }: { label: string; hint?: ReactNode; error?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <FieldLabelContext.Provider value={label}>
       <label className={cx('block min-w-0', className)}>
@@ -40,7 +40,8 @@ export function Field({ label, hint, children, className }: { label: string; hin
           {label.endsWith('*') ? <>{label.slice(0, -1).trimEnd()} <span className="text-red-500">*</span></> : label}
         </span>
         {children}
-        {hint && <span className="mt-1.5 block text-xs leading-snug text-stone-500">{hint}</span>}
+        {error ? <span className="mt-1.5 block text-xs font-medium leading-snug text-red-600">{error}</span>
+          : hint && <span className="mt-1.5 block text-xs leading-snug text-stone-500">{hint}</span>}
       </label>
     </FieldLabelContext.Provider>
   )

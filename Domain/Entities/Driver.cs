@@ -12,7 +12,6 @@ namespace Domain.Entities
     {
         public Guid CompanyId { get; private set; }
         public string FullName { get; private set; } = default!;
-        public string? PhoneNumber { get; private set; }
         public EmploymentType EmploymentType { get; private set; }
         /// <summary>Taşeron ise bağlı olduğu firma / kişi.</summary>
         public string? SubcontractorName { get; private set; }
@@ -27,19 +26,18 @@ namespace Domain.Entities
 
         private Driver() { }
 
-        public static Driver Create(Guid companyId, string fullName, string? phoneNumber, EmploymentType employmentType, string? subcontractorName, string? licenseInfo, DateOnly? licenseExpiryDate, string? notes)
+        public static Driver Create(Guid companyId, string fullName, EmploymentType employmentType, string? subcontractorName, string? licenseInfo, DateOnly? licenseExpiryDate, string? notes)
         {
             if (string.IsNullOrWhiteSpace(fullName)) throw new BusinessRuleException("Operatör adı boş olamaz.");
             var driver = new Driver { Id = Guid.NewGuid(), CompanyId = companyId };
-            driver.Update(fullName, phoneNumber, employmentType, subcontractorName, licenseInfo, licenseExpiryDate, notes);
+            driver.Update(fullName, employmentType, subcontractorName, licenseInfo, licenseExpiryDate, notes);
             return driver;
         }
 
-        public void Update(string fullName, string? phoneNumber, EmploymentType employmentType, string? subcontractorName, string? licenseInfo, DateOnly? licenseExpiryDate, string? notes)
+        public void Update(string fullName, EmploymentType employmentType, string? subcontractorName, string? licenseInfo, DateOnly? licenseExpiryDate, string? notes)
         {
             if (string.IsNullOrWhiteSpace(fullName)) throw new BusinessRuleException("Operatör adı boş olamaz.");
             FullName = fullName.Trim();
-            PhoneNumber = phoneNumber;
             EmploymentType = employmentType;
             SubcontractorName = employmentType == EmploymentType.Subcontractor ? subcontractorName : null;
             LicenseInfo = licenseInfo;

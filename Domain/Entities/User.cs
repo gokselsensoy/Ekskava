@@ -1,53 +1,81 @@
-using Domain.Enums;
 using Domain.Exceptions;
 using Domain.SeedWork;
+using System.Text.RegularExpressions;
 
 namespace Domain.Entities
 {
-    public class User : FullAuditedEntity, IAggregateRoot, ITenantEntity
+    /// <summary>
+    /// Giriş hesabı. Sistem genelinde tektir ve bir şirkete ait değildir; hangi şirkette hangi rolde
+    /// çalıştığı <see cref="CompanyMember"/> ile tutulur. Böylece aynı operatör birden fazla patronla çalışabilir.
+    /// - Patron / yönetici hesabı: e-posta ile giriş yapar, kullanıcı adı yoktur.
+    /// - Operatör hesabı: yalnızca kullanıcı adı ile giriş yapar; e-posta hesabı tanımak içindir.
+    /// </summary>
+    public partial class User : FullAuditedEntity, IAggregateRoot
     {
-        public Guid CompanyId { get; private set; }
         public string FullName { get; private set; } = default!;
-        /// <summary>Giriş telefon numarası ile yapılır (operatörler için en pratik yöntem).</summary>
-        public string PhoneNumber { get; private set; } = default!;
-        public string? Email { get; private set; }
+        /// <summary>Sistem genelinde benzersiz.</summary>
+        public string Email { get; private set; } = default!;
+        /// <summary>Yalnızca operatörlerde dolu; sistem genelinde benzersiz.</summary>
+        public string? Username { get; private set; }
         public string PasswordHash { get; private set; } = default!;
-        public UserRole Role { get; private set; }
-        /// <summary>Rolü Driver olan kullanıcının bağlı olduğu operatör kartı.</summary>
-        public Guid? DriverId { get; private set; }
-        public DateTime? LastLoginAt { get; private set; }
         public bool MustChangePassword { get; private set; }
+
+        public bool IsOperatorAccount => Username is not null;
 
         private User() { }
 
-        public static User Create(Guid companyId, string fullName, string phoneNumber, string? email, string passwordHash, UserRole role, Guid? driverId, bool mustChangePassword)
-        {
-            if (companyId == Guid.Empty) throw new BusinessRuleException("Şirket bilgisi boş olamaz.");
-            if (string.IsNullOrWhiteSpace(fullName)) throw new BusinessRuleException("Ad soyad boş olamaz.");
-            if (role == UserRole.Driver && driverId is null) throw new BusinessRuleException("Operatör kullanıcısı bir operatör kartına bağlı olmalıdır.");
+        public static User CreateManager(string fullName, string email, string passwordHash, bool mustChangePassword) =>
+            Create(fullName, email, null, passwordHash, mustChangePassword);
 
-            return new User
-            {
-                Id = Guid.NewGuid(),
-                CompanyId = companyId,
-                FullName = fullName.Trim(),
-                PhoneNumber = NormalizePhone(phoneNumber),
-                Email = string.IsNullOrWhiteSpace(email) ? null : email.Trim().ToLowerInvariant(),
-                PasswordHash = passwordHash,
-                Role = role,
-                DriverId = role == UserRole.Driver ? driverId : null,
-                MustChangePassword = mustChangePassword
-            };
+        public static User CreateOperator(string fullName, string email, string username, string passwordHash) =>
+            Create(fullName, email, NormalizeUsername(username), passwordHash, mustChangePassword: true);
+
+        private static User Create(string fullName, string email, string? username, string passwordHash, bool mustChangePassword)
+        {
+            var user = new User { Id = Guid.NewGuid(), Username = username, PasswordHash = passwordHash, MustChangePassword = mustChangePassword };
+            user.Rename(fullName);
+            user.ChangeEmail(email);
+            return user;
         }
 
-        /// <summary>Telefonu sadece rakamlardan oluşan, başında 0 olmayan 10 hane formatına çevirir (5XXXXXXXXX).</summary>
-        public static string NormalizePhone(string phone)
+        public static string NormalizeEmail(string? email)
         {
-            var digits = new string((phone ?? string.Empty).Where(char.IsDigit).ToArray());
-            if (digits.StartsWith("90") && digits.Length == 12) digits = digits[2..];
-            if (digits.StartsWith("0") && digits.Length == 11) digits = digits[1..];
-            if (digits.Length != 10) throw new BusinessRuleException("Telefon numarası 10 haneli olmalıdır (5XX XXX XX XX).");
-            return digits;
+            var value = (email ?? string.Empty).Trim().ToLowerInvariant();
+            if (value.Length > 200 || !EmailPattern().IsMatch(value)) throw new BusinessRuleException("Geçerli bir e-posta adresi girin.");
+            return value;
+        }
+
+        /// <summary>Küçük harfe çevirir, Türkçe harfleri sadeleştirir (telefon klavyesi "Mehmet" yazsa da giriş çalışır).</summary>
+        public static string NormalizeUsername(string? username)
+        {
+            var chars = (username ?? string.Empty).Trim().Select(c => c switch
+            {
+                'ı' or 'I' or 'İ' => 'i',
+                'ş' or 'Ş' => 's',
+                'ğ' or 'Ğ' => 'g',
+                'ü' or 'Ü' => 'u',
+                'ö' or 'Ö' => 'o',
+                'ç' or 'Ç' => 'c',
+                _ => char.ToLowerInvariant(c)
+            });
+            var value = string.Concat(chars);
+            if (!UsernamePattern().IsMatch(value))
+                throw new BusinessRuleException("Kullanıcı adı 3-30 karakter olmalı; yalnızca harf, rakam, nokta, tire ve alt çizgi içerebilir.");
+            return value;
+        }
+
+        public void Rename(string fullName)
+        {
+            if (string.IsNullOrWhiteSpace(fullName)) throw new BusinessRuleException("Ad soyad boş olamaz.");
+            FullName = fullName.Trim();
+        }
+
+        public void ChangeEmail(string email) => Email = NormalizeEmail(email);
+
+        public void ChangeUsername(string username)
+        {
+            if (!IsOperatorAccount) throw new BusinessRuleException("Patron ve yönetici hesapları e-posta ile giriş yapar.");
+            Username = NormalizeUsername(username);
         }
 
         public void ChangePassword(string newPasswordHash, bool mustChangeOnNextLogin = false)
@@ -56,18 +84,10 @@ namespace Domain.Entities
             MustChangePassword = mustChangeOnNextLogin;
         }
 
-        public void Update(string fullName, string? email, UserRole role)
-        {
-            if (string.IsNullOrWhiteSpace(fullName)) throw new BusinessRuleException("Ad soyad boş olamaz.");
-            if (Role == UserRole.Driver && role != UserRole.Driver) throw new BusinessRuleException("Operatör kullanıcısının rolü değiştirilemez.");
-            if (Role != UserRole.Driver && role == UserRole.Driver) throw new BusinessRuleException("Yönetici kullanıcı operatöre çevrilemez; operatör kartından hesap açın.");
-            FullName = fullName.Trim();
-            Email = string.IsNullOrWhiteSpace(email) ? null : email.Trim().ToLowerInvariant();
-            Role = role;
-        }
+        [GeneratedRegex(@"^[^@\s]+@[^@\s]+\.[^@\s.]+$")]
+        private static partial Regex EmailPattern();
 
-        public void SetActive(bool isActive) => IsActive = isActive;
-
-        public void RecordLogin() => LastLoginAt = DateTime.UtcNow;
+        [GeneratedRegex(@"^[a-z0-9._-]{3,30}$")]
+        private static partial Regex UsernamePattern();
     }
 }

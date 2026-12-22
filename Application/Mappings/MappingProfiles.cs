@@ -20,7 +20,6 @@ namespace Application.Mappings
     {
         public UserProfile()
         {
-            CreateMap<User, UserDto>();
         }
     }
 
