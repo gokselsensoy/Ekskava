@@ -11,5 +11,6 @@ namespace Application.Features.Companies.Commands.UpdateCompanySettings
         public decimal OvertimeMultiplier { get; set; } = 1.5m;
         public bool ShowEarningsToDrivers { get; set; }
         public int ServiceDueWarningHours { get; set; } = 25;
+        public int FuelPriceProvinceCode { get; set; } = 34;
     }
 }

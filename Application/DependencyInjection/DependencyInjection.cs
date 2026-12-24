@@ -1,4 +1,6 @@
 using Application.Features.Alerts.Jobs;
+using Application.Features.DriverPayments.Services;
+using Application.Features.FuelPrices;
 using Application.Features.Records.Services;
 using Application.Features.Users.Services;
 using Application.Pipelines;
@@ -37,6 +39,9 @@ namespace Application.DependencyInjection
             services.AddScoped<RecordLoader>();
             services.AddScoped<OperatorAccountService>();
             services.AddScoped<DailyChecksJob>();
+            services.AddScoped<PaymentAllocationService>();
+            services.AddScoped<DieselPriceService>();
+            services.AddScoped<FuelPriceJob>();
 
             return services;
         }

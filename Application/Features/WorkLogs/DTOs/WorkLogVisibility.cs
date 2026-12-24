@@ -7,11 +7,14 @@ namespace Application.Features.WorkLogs.DTOs
         {
             dto.BillingAmount = null;
             dto.BillingHourlyRate = null;
+            dto.CustomerName = null;
             if (!showEarnings)
             {
                 dto.DriverCost = null;
                 dto.PayRate = null;
                 dto.IsPaid = null;
+                dto.PaidAmount = null;
+                dto.RemainingAmount = null;
             }
         }
 

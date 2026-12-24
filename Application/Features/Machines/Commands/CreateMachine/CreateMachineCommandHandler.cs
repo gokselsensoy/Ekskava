@@ -25,7 +25,7 @@ namespace Application.Features.Machines.Commands.CreateMachine
             var machine = Machine.Create(_currentUser.RequireCompanyId(), r.Name, r.Type, r.MeterType, r.CurrentMeterReading);
             machine.UpdateDetails(r.PlateNumber, r.Brand, r.Model, r.Year, r.SerialNumber, r.InspectionExpiryDate, r.InsuranceExpiryDate, r.Notes);
             machine.SetOwnership(r.Ownership, r.RentalSupplier, r.RentalCostPerHour);
-            machine.SetBillingRate(r.DefaultHourlyBillingRate);
+            machine.SetBilling(r.BillingUnit, r.DefaultHourlyBillingRate);
             machine.ConfigureService(r.ServiceInterval, r.LastServiceMeterReading);
             _repository.Add(machine);
             await _unitOfWork.SaveChangesAsync(cancellationToken);

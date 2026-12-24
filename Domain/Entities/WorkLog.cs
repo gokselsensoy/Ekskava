@@ -28,6 +28,8 @@ namespace Domain.Entities
         /// <summary>Kamyon sefer sayısı / kepçenin yüklediği kamyon sayısı.</summary>
         public int? TripCount { get; private set; }
         public decimal? VolumeM3 { get; private set; }
+        /// <summary>Taşınan yük (kg).</summary>
+        public decimal? WeightKg { get; private set; }
         public string? Notes { get; private set; }
 
         public PaySnapshot Pay { get; private set; } = default!;
@@ -37,9 +39,25 @@ namespace Domain.Entities
         public decimal OvertimeHours { get; private set; }
         /// <summary>Operatöre bu gün için hesaplanan ücret (aylık maaş hariç).</summary>
         public decimal DriverCost { get; private set; }
-        /// <summary>Müşteriye saatlik fatura ücreti (makineden snapshot).</summary>
+        /// <summary>Müşteriye hangi birimden fatura edildi (makineden/şantiyeden snapshot).</summary>
+        public BillingUnit BillingUnit { get; private set; } = BillingUnit.Hour;
+        /// <summary>Müşteriye BİRİM fiyat (saat / sefer / m³ / kg başına; snapshot).</summary>
         public decimal? BillingHourlyRate { get; private set; }
         public decimal BillingAmount { get; private set; }
+        /// <summary>Operatöre bu puantaja bağlanarak ödenen tutar (hesap kapatma dışındaki ödemeler).</summary>
+        public decimal PaidAmount { get; private set; }
+        /// <summary>Çalışma günündeki motorin pompa fiyatı (TL/lt); müşteri dökümünde gösterilir.</summary>
+        public decimal? DieselPrice { get; private set; }
+
+        /// <summary>Operatöre bu puantaj için ödenecek kalan (hesap kapatma hariç).</summary>
+        public decimal RemainingCost => DriverCost - PaidAmount;
+        public decimal BillingQuantity => BillingUnit switch
+        {
+            BillingUnit.Trip => TripCount ?? 0,
+            BillingUnit.CubicMeter => VolumeM3 ?? 0,
+            BillingUnit.Kilogram => WeightKg ?? 0,
+            _ => WorkedHours
+        };
 
         public decimal? MeterDifference => MeterStart.HasValue && MeterEnd.HasValue ? MeterEnd - MeterStart : null;
 
@@ -48,23 +66,26 @@ namespace Domain.Entities
 
         private WorkLog() { }
 
-        public static WorkLog Submit(Guid companyId, Guid driverId, WorkLogDetails details, PaySnapshot pay, decimal? billingHourlyRate)
+        public static WorkLog Submit(Guid companyId, Guid driverId, WorkLogDetails details, PaySnapshot pay, BillingTerms billing)
         {
             if (driverId == Guid.Empty) throw new BusinessRuleException("Operatör seçilmelidir.");
             var log = new WorkLog { Id = Guid.NewGuid(), CompanyId = companyId, DriverId = driverId };
+            log.Pay = pay;
+            log.SetBilling(billing);
             log.Apply(details);
             log.ReportedWorkedHours = log.WorkedHours;
-            log.Pay = pay;
-            log.BillingHourlyRate = billingHourlyRate;
             log.Recalculate();
             log.RaiseSubmitted(isUpdate: false);
             return log;
         }
 
         /// <summary>Operatörün henüz onaylanmamış kendi kaydını güncellemesi.</summary>
-        public void UpdateByDriver(Guid driverId, WorkLogDetails details)
+        /// <param name="billing">Makine veya şantiye değiştiyse yeni fatura koşulu; değişmediyse null (kayıt anındaki korunur).</param>
+        public void UpdateByDriver(Guid driverId, WorkLogDetails details, BillingTerms? billing = null)
         {
             EnsureDriverCanEdit(driverId);
+            EnsureNoPayment();
+            if (billing is not null) SetBilling(billing);
             Apply(details);
             ReportedWorkedHours = WorkedHours;
             Recalculate();
@@ -75,9 +96,11 @@ namespace Domain.Entities
         /// Sahibi/yöneticinin düzeltmesi. Ücret/fatura ücreti sadece açıkça verilirse değişir;
         /// verilmezse kayıt anındaki snapshot korunur.
         /// </summary>
-        public bool Correct(Guid driverId, WorkLogDetails details, PaySnapshot? payOverride, decimal? billingRateOverride, bool clearBillingRate, string reason, bool payIsManual = false)
+        public bool Correct(Guid driverId, WorkLogDetails details, PaySnapshot? payOverride, BillingTerms? billingOverride, string reason, bool payIsManual = false, decimal? dieselPrice = null)
         {
             EnsureNotSettled();
+            if (PaidAmount > 0 && driverId != DriverId)
+                throw new BusinessRuleException("Bu puantaja ödeme yapıldı, operatörü değiştirilemez. Önce ödemeyi silin.");
             var changes = new List<FieldChange>();
             FieldChangeTracker.Track(changes, "Operatör", DriverId, driverId);
             FieldChangeTracker.Track(changes, "Makine", MachineId, details.MachineId);
@@ -91,15 +114,19 @@ namespace Domain.Entities
             FieldChangeTracker.Track(changes, "Saatmetre bitiş", MeterEnd, details.MeterEnd);
             FieldChangeTracker.Track(changes, "Sefer", TripCount, details.TripCount);
             FieldChangeTracker.Track(changes, "Hacim (m³)", VolumeM3, details.VolumeM3);
+            FieldChangeTracker.Track(changes, "Ağırlık (kg)", WeightKg, details.WeightKg);
             FieldChangeTracker.Track(changes, "Not", Notes, details.Notes);
 
             var oldHours = WorkedHours;
             var oldCost = DriverCost;
             var oldBilling = BillingAmount;
 
-            DriverId = driverId;
-            Apply(details);
-            FieldChangeTracker.Track(changes, "Çalışma saati", oldHours, WorkedHours);
+            if (billingOverride is not null)
+            {
+                FieldChangeTracker.Track(changes, "Fatura birimi", BillingUnit, billingOverride.Unit);
+                FieldChangeTracker.Track(changes, "Fatura birim fiyatı", BillingHourlyRate, billingOverride.UnitPrice);
+                SetBilling(billingOverride);
+            }
 
             if (payOverride is not null && payOverride != Pay)
             {
@@ -108,13 +135,20 @@ namespace Domain.Entities
             }
             if (payOverride is not null) IsPayManual = payIsManual;
 
-            var newBillingRate = clearBillingRate ? null : billingRateOverride ?? BillingHourlyRate;
-            FieldChangeTracker.Track(changes, "Fatura saat ücreti", BillingHourlyRate, newBillingRate);
-            BillingHourlyRate = newBillingRate;
+            DriverId = driverId;
+            Apply(details); // ücret ve fatura koşullarından sonra: zorunlu alanlar onlara göre belirlenir
+            FieldChangeTracker.Track(changes, "Çalışma saati", oldHours, WorkedHours);
+            if (dieselPrice.HasValue)
+            {
+                FieldChangeTracker.Track(changes, "Mazot fiyatı", DieselPrice, dieselPrice);
+                SetDieselPrice(dieselPrice.Value);
+            }
 
             Recalculate();
             FieldChangeTracker.Track(changes, "Operatör ücreti", oldCost, DriverCost);
             FieldChangeTracker.Track(changes, "Fatura tutarı", oldBilling, BillingAmount);
+            if (DriverCost < PaidAmount)
+                throw new BusinessRuleException($"Bu puantaja {PaidAmount:0.00} TL ödeme yapıldı; operatör ücreti bunun altına düşemez. Önce ödemeyi silin veya tutarını azaltın.");
 
             return RaiseCorrected(changes, reason);
         }
@@ -122,7 +156,7 @@ namespace Domain.Entities
         /// <summary>Geriye dönük ücret tanımında sahibinin isteğiyle ücret snapshot'ını yeniler.</summary>
         public bool ReapplyPay(PaySnapshot pay, string reason)
         {
-            if (SettlementId.HasValue || IsPayManual || pay == Pay) return false;
+            if (SettlementId.HasValue || PaidAmount > 0 || IsPayManual || pay == Pay) return false;
             var changes = new List<FieldChange>();
             var oldCost = DriverCost;
             FieldChangeTracker.Track(changes, "Ücret", $"{Pay.PayType} {Pay.Rate:0.##}", $"{pay.PayType} {pay.Rate:0.##}");
@@ -138,6 +172,7 @@ namespace Domain.Entities
             if (d.BreakMinutes < 0 || d.BreakMinutes > 600) throw new BusinessRuleException("Mola süresi geçersiz.");
             if (d.TripCount is < 0) throw new BusinessRuleException("Sefer sayısı negatif olamaz.");
             if (d.VolumeM3 is < 0) throw new BusinessRuleException("Hacim negatif olamaz.");
+            if (d.WeightKg is < 0) throw new BusinessRuleException("Ağırlık negatif olamaz.");
             if (d.MeterStart is < 0 || d.MeterEnd is < 0) throw new BusinessRuleException("Sayaç değeri negatif olamaz.");
             if (d.MeterStart.HasValue && d.MeterEnd.HasValue && d.MeterEnd < d.MeterStart)
                 throw new BusinessRuleException("Saatmetre bitiş değeri başlangıçtan küçük olamaz.");
@@ -152,13 +187,28 @@ namespace Domain.Entities
             {
                 hours = d.WorkedHours.Value;
             }
+            else if (BillingUnit != BillingUnit.Hour)
+            {
+                hours = 0; // sefer / m³ / kg ile çalışan kamyonda saat isteğe bağlıdır
+            }
             else
             {
                 throw new BusinessRuleException("Çalışma saati veya başlangıç/bitiş saati girilmelidir.");
             }
 
             hours = WorkPayCalculator.Round(hours);
-            if (hours <= 0 || hours > 24) throw new BusinessRuleException("Çalışma saati 0 ile 24 arasında olmalıdır.");
+            var hoursOptional = BillingUnit != BillingUnit.Hour && !d.StartTime.HasValue;
+            if (hours < 0 || (hours == 0 && !hoursOptional) || hours > 24) throw new BusinessRuleException("Çalışma saati 0 ile 24 arasında olmalıdır.");
+            if (hours == 0 && Pay.PayType == PayType.Hourly)
+                throw new BusinessRuleException("Bu operatör saatlik ücret alıyor; çalıştığı saati de girin.");
+            var missing = BillingUnit switch
+            {
+                BillingUnit.Trip when d.TripCount is not > 0 => "Sefer sayısını girin.",
+                BillingUnit.CubicMeter when d.VolumeM3 is not > 0 => "Taşınan metreküpü girin.",
+                BillingUnit.Kilogram when d.WeightKg is not > 0 => "Taşınan yükü kilogram olarak girin.",
+                _ => null
+            };
+            if (missing is not null) throw new BusinessRuleException(missing);
 
             var external = string.IsNullOrWhiteSpace(d.ExternalMachine) ? null : d.ExternalMachine.Trim();
             if (external is not null && d.MachineId.HasValue)
@@ -167,6 +217,7 @@ namespace Domain.Entities
             MachineId = d.MachineId;
             ExternalMachine = external;
             SiteId = d.SiteId;
+            if (WorkDate != d.WorkDate) DieselPrice = null; // yeni günün fiyatı yeniden alınır
             WorkDate = d.WorkDate;
             StartTime = d.StartTime;
             EndTime = d.EndTime;
@@ -176,16 +227,59 @@ namespace Domain.Entities
             MeterEnd = d.MeterEnd;
             TripCount = d.TripCount;
             VolumeM3 = d.VolumeM3;
+            WeightKg = d.WeightKg;
             Notes = string.IsNullOrWhiteSpace(d.Notes) ? null : d.Notes.Trim();
         }
 
         private void Recalculate()
         {
-            var result = WorkPayCalculator.Calculate(WorkedHours, Pay);
+            var result = WorkPayCalculator.Calculate(WorkedHours, Pay, worked: true);
             RegularHours = result.RegularHours;
             OvertimeHours = result.OvertimeHours;
             DriverCost = result.Cost;
-            BillingAmount = WorkPayCalculator.Round(WorkedHours * (BillingHourlyRate ?? 0));
+            BillingAmount = WorkPayCalculator.Round(BillingQuantity * (BillingHourlyRate ?? 0));
+        }
+
+        private void SetBilling(BillingTerms terms)
+        {
+            if (terms.UnitPrice is < 0) throw new BusinessRuleException("Fatura ücreti negatif olamaz.");
+            BillingUnit = terms.Unit;
+            BillingHourlyRate = terms.UnitPrice;
+        }
+
+        public void SetDieselPrice(decimal price)
+        {
+            if (price <= 0) throw new BusinessRuleException("Mazot fiyatı 0'dan büyük olmalıdır.");
+            DieselPrice = Math.Round(price, 3);
+        }
+
+        /// <summary>Bu puantaj için operatöre (kısmi ya da tam) ödeme yapıldığını işler. Ödenen kayıt onaylanmış sayılır.</summary>
+        public void AddPayment(decimal amount, Guid paidBy)
+        {
+            EnsureNotSettled();
+            if (amount <= 0) throw new BusinessRuleException("Puantaja ayrılan tutar 0'dan büyük olmalıdır.");
+            if (amount > RemainingCost)
+                throw new BusinessRuleException($"{WorkDate:dd.MM.yyyy} puantajının kalan ücreti {RemainingCost:0.00} TL; daha fazlası ayrılamaz.");
+            PaidAmount += amount;
+            Approve(paidBy);
+        }
+
+        public void RemovePayment(decimal amount)
+        {
+            if (SettlementId.HasValue)
+                throw new BusinessRuleException($"{WorkDate:dd.MM.yyyy} puantajının kalanı hesap kapatmayla ödendi. Önce Hesap kapatma sayfasından o ödemeyi geri alın.");
+            PaidAmount = Math.Max(0, PaidAmount - amount);
+        }
+
+        public override void EnsureCanDelete()
+        {
+            base.EnsureCanDelete();
+            EnsureNoPayment();
+        }
+
+        private void EnsureNoPayment()
+        {
+            if (PaidAmount > 0) throw new BusinessRuleException($"Bu puantaja {PaidAmount:0.00} TL ödeme yapıldı. Önce Avans ve ödemeler sayfasından ödemeyi silin.");
         }
     }
 }

@@ -21,6 +21,9 @@ namespace Domain.Entities
         /// <summary>Bakım zamanına kaç saat kala uyarı verilsin.</summary>
         public int ServiceDueWarningHours { get; private set; }
 
+        /// <summary>Puantajlara yazılacak günlük mazot fiyatının ili (plaka kodu).</summary>
+        public int FuelPriceProvinceCode { get; private set; } = 34;
+
         private Company() { }
 
         public static Company Create(string name)
@@ -45,14 +48,16 @@ namespace Domain.Entities
             Address = address;
         }
 
-        public void UpdateWorkSettings(decimal standardDailyHours, decimal overtimeMultiplier, bool showEarningsToDrivers, int serviceDueWarningHours)
+        public void UpdateWorkSettings(decimal standardDailyHours, decimal overtimeMultiplier, bool showEarningsToDrivers, int serviceDueWarningHours, int fuelPriceProvinceCode)
         {
+            if (fuelPriceProvinceCode is < 1 or > 81) throw new BusinessRuleException("İl seçimi geçersiz.");
             if (standardDailyHours <= 0 || standardDailyHours > 24) throw new BusinessRuleException("Günlük normal çalışma saati 0-24 arasında olmalıdır.");
             if (overtimeMultiplier < 1) throw new BusinessRuleException("Fazla mesai çarpanı 1'den küçük olamaz.");
             StandardDailyHours = standardDailyHours;
             OvertimeMultiplier = overtimeMultiplier;
             ShowEarningsToDrivers = showEarningsToDrivers;
             ServiceDueWarningHours = Math.Max(0, serviceDueWarningHours);
+            FuelPriceProvinceCode = fuelPriceProvinceCode;
         }
     }
 }

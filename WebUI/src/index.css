@@ -116,3 +116,18 @@ input, select, textarea { font-size: 16px; } /* iOS'ta odaklanınca zoom yapmas�
 @keyframes pop-in { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
 @keyframes sheet-up { from { transform: translateY(100%); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; } }
+
+/* Yazdır / PDF: menü ve düğmeler gizlenir, tablolar sayfaya sığar. */
+@media print {
+  @page { size: A4 landscape; margin: 10mm; }
+  body, #root { background: #fff !important; }
+  * { box-shadow: none !important; }
+  main { padding: 0 !important; max-width: none !important; }
+  .lg\:pl-\[248px\] { padding-left: 0 !important; }
+  table { font-size: 9.5px; }
+  th, td { padding: 3px 5px !important; }
+  thead { display: table-header-group; }
+  tfoot { display: table-row-group; }
+  tr { break-inside: avoid; }
+  .overflow-x-auto { overflow: visible !important; }
+}

@@ -3,6 +3,7 @@ WebApi/appsettings.Development.json
 WebApi/appsettings.*.local.json
 .claude/
 *.dump
+yedek/
 WebApi/wwwroot/
 
 ## Ignore Visual Studio temporary files, build results, and

@@ -2,9 +2,10 @@ import { useMemo, useState } from 'react'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useAction, useLookups } from '../lib/hooks'
-import { L, num, numStr, options, parseNum, todayIso, tl } from '../lib/format'
-import type { Expense, FuelEntry, WorkLog } from '../lib/types'
+import { L, num, numStr, options, parseNum, todayIso, tl, unitPrice } from '../lib/format'
+import type { BillingUnit, Expense, FuelEntry, WorkLog } from '../lib/types'
 import { Button, Field, FormSection, Input, NumInput, Select, Sheet, Textarea, Toggle } from './ui'
+import { QuickSiteSheet, SiteField } from './SiteField'
 import { toast } from './toast'
 
 /**
@@ -15,7 +16,7 @@ import { toast } from './toast'
  */
 export type FormMode = 'create' | 'edit' | 'correct'
 
-const INVALIDATE = ['worklogs', 'fuel', 'expenses', 'dashboard', 'driver-dashboard', 'alerts', 'revisions', 'reports']
+const INVALIDATE = ['worklogs', 'fuel', 'expenses', 'dashboard', 'driver-dashboard', 'alerts', 'revisions', 'reports', 'settlements', 'open-worklogs']
 
 function ManagerBlock({ mode, reason, setReason, approve, setApprove }: { mode: FormMode; reason: string; setReason: (v: string) => void; approve: boolean; setApprove: (v: boolean) => void }) {
   if (mode !== 'correct') return null
@@ -46,6 +47,8 @@ export function WorkLogForm({ open, onClose, mode, record }: { open: boolean; on
   const { isManager, user } = useAuth()
   const { data: lk } = useLookups()
   const [useTimes, setUseTimes] = useState(!!record?.startTime)
+  const [addingSite, setAddingSite] = useState(false)
+  const [siteAdded, setSiteAdded] = useState(false)
   const [f, setF] = useState(() => ({
     driverId: record?.driverId ?? '',
     machineId: record?.externalMachine ? EXTERNAL : record?.machineId ?? '',
@@ -60,12 +63,13 @@ export function WorkLogForm({ open, onClose, mode, record }: { open: boolean; on
     meterEnd: numStr(record?.meterEnd),
     tripCount: record?.tripCount?.toString() ?? '',
     volumeM3: numStr(record?.volumeM3),
+    weightKg: numStr(record?.weightKg),
     notes: record?.notes ?? '',
     // yönetici düzeltmesi
     reason: '', approve: true,
     overridePay: false, payType: record?.payType && record.payType !== 'Undefined' ? record.payType : 'Hourly',
     payRate: numStr(record?.payRate), recalc: false,
-    billingHourlyRate: numStr(record?.billingHourlyRate),
+    billingUnit: (record?.billingUnit ?? 'Hour') as string, billingHourlyRate: numStr(record?.billingHourlyRate), dieselPrice: numStr(record?.dieselPrice),
   }))
   const set = (k: keyof typeof f) => (v: string | boolean) => setF((s) => ({ ...s, [k]: v }))
 
@@ -84,7 +88,11 @@ export function WorkLogForm({ open, onClose, mode, record }: { open: boolean; on
   }
 
   const machine = lk?.machines.find((m) => m.id === f.machineId)
-  const isTruck = machine?.type === 'DumpTruck'
+  const site = lk?.sites.find((s) => s.id === f.siteId)
+  // Kamyon saatle değil sefer, m³ veya kg ile hesaplanır; form ona göre değişir.
+  const unit = (mode === 'correct' ? f.billingUnit : machine && machine.id === record?.machineId ? record.billingUnit : machine?.billingUnit ?? 'Hour') as BillingUnit
+  const byHour = unit === 'Hour'
+  const hoursRequired = byHour || !!worker?.paidHourly
   const meterUnit = machine ? L.meterUnit[machine.meterType] : 'sa'
 
   const meterDiff = useMemo(() => {
@@ -99,10 +107,23 @@ export function WorkLogForm({ open, onClose, mode, record }: { open: boolean; on
     return Math.max(0, (mins - (parseNum(f.breakMinutes) ?? 0)) / 60)
   }, [useTimes, f.startTime, f.endTime, f.breakMinutes])
 
+  /** Makine/şantiye değişince geçerli olacak fatura birimi ve fiyatı (sunucudaki kuralla aynı). */
+  const termsFor = (machineId: string, siteId: string) => {
+    const m = lk?.machines.find((x) => x.id === machineId), trip = lk?.sites.find((x) => x.id === siteId)?.pricePerTrip
+    if (!m) return trip ? { billingUnit: 'Trip', billingHourlyRate: numStr(trip) } : { billingUnit: 'Hour', billingHourlyRate: '' }
+    return { billingUnit: m.billingUnit as string, billingHourlyRate: numStr(m.billingUnit === 'Trip' ? trip ?? m.unitPrice : m.unitPrice) }
+  }
+  const pickSite = (id: string) => setF((s) => ({ ...s, siteId: id, ...(mode === 'correct' ? termsFor(s.machineId, id) : {}) }))
   const pickMachine = (id: string) => {
     const m = lk?.machines.find((x) => x.id === id)
-    setF((s) => ({ ...s, machineId: id, meterStart: s.meterStart || (m && mode === 'create' ? numStr(m.currentMeterReading) : s.meterStart) }))
+    if (m && m.billingUnit !== 'Hour') setUseTimes(false)
+    setF((s) => ({ ...s, machineId: id, ...(mode === 'correct' ? termsFor(id, s.siteId) : {}), meterStart: s.meterStart || (m && mode === 'create' ? numStr(m.currentMeterReading) : s.meterStart) }))
   }
+
+  const typedHours = useTimes ? timeHours : parseNum(f.workedHours) ?? (byHour && machine?.meterType === 'HourMeter' && meterDiff ? meterDiff : null)
+  const quantity = { Hour: typedHours, Trip: parseNum(f.tripCount), CubicMeter: parseNum(f.volumeM3), Kilogram: parseNum(f.weightKg) }[unit]
+  const price = mode === 'correct' ? parseNum(f.billingHourlyRate)
+    : machine && machine.id === record?.machineId && f.siteId === (record.siteId ?? '') ? record.billingHourlyRate : parseNum(termsFor(f.machineId, f.siteId).billingHourlyRate)
 
   const save = useAction(async () => {
     const body: Record<string, unknown> = {
@@ -113,11 +134,12 @@ export function WorkLogForm({ open, onClose, mode, record }: { open: boolean; on
       startTime: useTimes ? f.startTime : null,
       endTime: useTimes ? f.endTime : null,
       breakMinutes: useTimes ? parseNum(f.breakMinutes) ?? 0 : 0,
-      workedHours: useTimes ? null : parseNum(f.workedHours),
+      workedHours: useTimes ? null : typedHours,
       meterStart: parseNum(f.meterStart),
       meterEnd: parseNum(f.meterEnd),
       tripCount: parseNum(f.tripCount),
       volumeM3: parseNum(f.volumeM3),
+      weightKg: parseNum(f.weightKg),
       notes: f.notes || null,
     }
     if (mode === 'create') {
@@ -129,7 +151,8 @@ export function WorkLogForm({ open, onClose, mode, record }: { open: boolean; on
       driverId: f.driverId, reason: f.reason, approve: f.approve,
       overridePay: f.overridePay, payType: f.overridePay ? f.payType : null, payRate: f.overridePay ? parseNum(f.payRate) : null,
       recalculatePayFromRates: !f.overridePay && f.recalc,
-      billingHourlyRate: parseNum(f.billingHourlyRate), clearBillingRate: !f.billingHourlyRate && !!record?.billingHourlyRate,
+      billingUnit: f.billingUnit, billingHourlyRate: parseNum(f.billingHourlyRate), clearBillingRate: parseNum(f.billingHourlyRate) === null,
+      dieselPrice: parseNum(f.dieselPrice) !== (record?.dieselPrice ?? null) ? parseNum(f.dieselPrice) : null,
     })
     return api.put(`/worklogs/${record!.id}/correct`, body)
   }, { success: mode === 'correct' ? 'Puantaj düzeltildi' : 'Puantaj kaydedildi', invalidate: INVALIDATE, onSuccess: onClose })
@@ -137,15 +160,17 @@ export function WorkLogForm({ open, onClose, mode, record }: { open: boolean; on
   const submit = () => {
     if (isManager && mode === 'create' && !f.driverId) return toast.error('Operatör seçin')
     if (isExternal && !f.externalMachine.trim()) return toast.error('Dış makinenin adını / plakasını yazın')
-    if (!useTimes && parseNum(f.workedHours) === null && meterDiff === null) return toast.error('Çalışılan saati girin')
+    if (!byHour && !quantity) return toast.error({ Trip: 'Sefer sayısını girin', CubicMeter: 'Taşınan metreküpü girin', Kilogram: 'Taşınan yükü kilogram olarak girin' }[unit as 'Trip'])
+    if (hoursRequired && !typedHours) return toast.error(byHour ? 'Çalışılan saati girin' : 'Bu operatör saatlik ücret alıyor, çalıştığı saati de girin')
     if (mode === 'correct' && f.reason.trim().length < 3) return toast.error('Düzeltme gerekçesi yazın')
     save.mutate(undefined)
   }
 
   const title = mode === 'create' ? 'Puantaj gir' : mode === 'edit' ? 'Puantajı düzenle' : 'Puantajı düzelt'
   return (
-    <Sheet open={open} onClose={onClose} title={title}
-      description={mode === 'create' ? `Hangi makinede, nerede ve kaç saat çalışıldığını girin. ${isManager ? 'Sizin girdiğiniz kayıt doğrudan onaylı kaydedilir.' : 'Kayıt patron onayına gider.'}` : mode === 'edit' ? 'Kayıt onaylanana kadar düzenleyebilirsiniz.' : 'Değişiklikler gerekçesiyle birlikte kayıt geçmişine yazılır ve operatöre bildirilir.'}
+    <>
+    <Sheet open={open} onClose={onClose} title={title} dirty={siteAdded}
+      description={mode === 'create' ? `Hangi makinede, nerede ve ne kadar çalışıldığını girin. ${isManager ? 'Sizin girdiğiniz kayıt doğrudan onaylı kaydedilir.' : 'Kayıt patron onayına gider.'}` : mode === 'edit' ? 'Kayıt onaylanana kadar düzenleyebilirsiniz.' : 'Değişiklikler gerekçesiyle birlikte kayıt geçmişine yazılır ve operatöre bildirilir.'}
       footer={<Button className="w-full" size="lg" loading={save.isPending} onClick={submit}>{mode === 'correct' ? 'Düzeltmeyi kaydet' : 'Kaydet'}</Button>}>
       <div className="space-y-4">
         {isManager && (mode === 'create' || mode === 'correct') && <DriverSelect value={f.driverId} onChange={pickDriver} required />}
@@ -163,13 +188,19 @@ export function WorkLogForm({ open, onClose, mode, record }: { open: boolean; on
               <Input value={f.externalMachine} onChange={(e) => set('externalMachine')(e.target.value)} placeholder="Örn: JCB 3CX · 34 XY 99" maxLength={150} />
             </Field>
           )}
-          <Field label="Şantiye / iş" className="col-span-2">
-            <Select value={f.siteId} onChange={(e) => set('siteId')(e.target.value)} placeholder="Seçin" options={(lk?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))} />
-          </Field>
+          <SiteField className="col-span-2" value={f.siteId} onChange={pickSite} onAdd={() => setAddingSite(true)} />
         </div>
         </FormSection>
 
-        <FormSection title="Ne kadar çalışıldı?" hint="Toplam saati yazın ya da başlangıç–bitiş saatini girin.">
+        {!byHour && (
+          <FormSection title="Ne kadar taşındı?" hint={`Bu iş ${L.billingUnit[unit].toLocaleLowerCase('tr')} üzerinden hesaplanır.`}>
+            {unit === 'Trip' && <Field label="Sefer sayısı *"><NumInput inputMode="numeric" value={f.tripCount} onChange={(e) => set('tripCount')(e.target.value)} placeholder="Örn: 12" className="text-lg" /></Field>}
+            {unit === 'CubicMeter' && <Field label="Taşınan metreküp (m³) *"><NumInput value={f.volumeM3} onChange={(e) => set('volumeM3')(e.target.value)} placeholder="Örn: 64" className="text-lg" /></Field>}
+            {unit === 'Kilogram' && <Field label="Taşınan yük (kg) *" hint={parseNum(f.weightKg) ? `${num(parseNum(f.weightKg)! / 1000)} ton` : 'Kantar fişindeki toplam kilogram'}><NumInput value={f.weightKg} onChange={(e) => set('weightKg')(e.target.value)} placeholder="Örn: 25400" className="text-lg" /></Field>}
+          </FormSection>
+        )}
+        <FormSection title={byHour ? 'Ne kadar çalışıldı?' : hoursRequired ? 'Kaç saat çalışıldı?' : 'Çalışma saati (isteğe bağlı)'}
+          hint={byHour ? 'Toplam saati yazın ya da başlangıç–bitiş saatini girin.' : hoursRequired ? 'Operatör saatlik ücret aldığı için gerekli.' : 'Müşteri tutarını etkilemez; bilmiyorsanız boş bırakın.'}>
           <div className="mb-3 flex rounded-full bg-cream-deep p-1 text-sm">
             <button type="button" className={`h-9 flex-1 rounded-full transition ${!useTimes ? 'bg-olive-800 font-semibold text-cream' : 'text-stone-600'}`} onClick={() => setUseTimes(false)}>Toplam saat</button>
             <button type="button" className={`h-9 flex-1 rounded-full transition ${useTimes ? 'bg-olive-800 font-semibold text-cream' : 'text-stone-600'}`} onClick={() => setUseTimes(true)}>Başlangıç – bitiş</button>
@@ -182,22 +213,31 @@ export function WorkLogForm({ open, onClose, mode, record }: { open: boolean; on
               <div className="col-span-3 rounded-[10px] bg-cream px-3 py-2 text-sm text-stone-600">Hesaplanan: <b className="text-stone-900">{num(timeHours)} saat</b></div>
             </div>
           ) : (
-            <Field label="Çalışılan saat *" hint={meterDiff !== null ? `Saatmetre farkı: ${num(meterDiff)} ${meterUnit}` : undefined}>
+            <Field label={hoursRequired ? 'Çalışılan saat *' : 'Çalışılan saat'} hint={meterDiff !== null ? `Saatmetre farkı: ${num(meterDiff)} ${meterUnit}` : undefined}>
               <NumInput value={f.workedHours} onChange={(e) => set('workedHours')(e.target.value)} placeholder="Örn: 8 veya 8,5" className="text-lg" />
             </Field>
           )}
         </FormSection>
 
-        <FormSection title="Sayaç ve iş miktarı" hint="Saatmetre değerleri girilen saati doğrulamak için kullanılır.">
+        <FormSection title={byHour ? 'Sayaç ve iş miktarı' : 'Ek bilgiler'} hint={byHour ? 'Saatmetre değerleri girilen saati doğrulamak için kullanılır.' : 'İsteğe bağlı'}>
         <div className="grid grid-cols-2 gap-3">
           <Field label={`Sayaç başı (${meterUnit})`}><NumInput value={f.meterStart} onChange={(e) => set('meterStart')(e.target.value)} /></Field>
           <Field label={`Sayaç sonu (${meterUnit})`}><NumInput value={f.meterEnd} onChange={(e) => set('meterEnd')(e.target.value)} /></Field>
-          <Field label={isTruck ? 'Sefer sayısı (kamyon) *' : 'Sefer / kamyon sayısı'} hint={isTruck ? undefined : 'Kaç kamyon yüklendi'}>
+          {unit !== 'Trip' && <Field label={byHour ? 'Sefer / kamyon sayısı' : 'Sefer sayısı'} hint={byHour ? 'Kaç kamyon yüklendi' : undefined}>
             <NumInput inputMode="numeric" value={f.tripCount} onChange={(e) => set('tripCount')(e.target.value)} />
-          </Field>
-          <Field label="Hacim (m³)"><NumInput value={f.volumeM3} onChange={(e) => set('volumeM3')(e.target.value)} /></Field>
+          </Field>}
+          {unit !== 'CubicMeter' && <Field label="Hacim (m³)"><NumInput value={f.volumeM3} onChange={(e) => set('volumeM3')(e.target.value)} /></Field>}
+          {!byHour && unit !== 'Kilogram' && <Field label="Yük (kg)"><NumInput value={f.weightKg} onChange={(e) => set('weightKg')(e.target.value)} /></Field>}
         </div>
         </FormSection>
+        {isManager && (
+          <div className="flex flex-wrap items-baseline justify-between gap-2 rounded-[14px] bg-olive-800 px-4 py-3 text-cream">
+            <span className="text-sm">Müşteri tutarı{site?.customerName ? ` · ${site.customerName}` : ''}</span>
+            <span className="tabular text-right">
+              {price ? <><span className="text-sm text-cream/70">{num(quantity ?? 0)} {L.billingShort[unit]} × {unitPrice(price)} = </span><b className="text-lg">{tl(Math.round((quantity ?? 0) * price * 100) / 100)}</b></> : <span className="text-sm text-cream/80">Fiyat tanımlı değil</span>}
+            </span>
+          </div>
+        )}
         <Field label="Not"><Textarea value={f.notes} onChange={(e) => set('notes')(e.target.value)} placeholder="Arıza, bekleme, iş tanımı..." /></Field>
 
         {mode === 'correct' && (
@@ -214,8 +254,12 @@ export function WorkLogForm({ open, onClose, mode, record }: { open: boolean; on
                 <NumInput value={f.payRate} onChange={(e) => set('payRate')(e.target.value)} placeholder="Tutar (TL)" />
               </div>
             )}
-            <Field label="Müşteriye saatlik fatura (TL)" hint="Boş bırakılırsa makinenin varsayılan fiyatı kullanılmaz, faturalanmaz.">
-              <NumInput value={f.billingHourlyRate} onChange={(e) => set('billingHourlyRate')(e.target.value)} />
+            <div className="grid grid-cols-2 gap-2">
+              <Field label="Müşteri hesap birimi"><Select value={f.billingUnit} onChange={(e) => setF((s) => ({ ...s, billingUnit: e.target.value, billingHourlyRate: '' }))} options={options(L.billingUnit)} /></Field>
+              <Field label={`Müşteri fiyatı (TL/${L.billingShort[unit]})`} hint="Boşsa faturalanmaz"><NumInput value={f.billingHourlyRate} onChange={(e) => set('billingHourlyRate')(e.target.value)} /></Field>
+            </div>
+            <Field label="O günkü mazot fiyatı (TL/lt)" hint="Otomatik alınır; gelmediyse ya da farklıysa elle yazın.">
+              <NumInput value={f.dieselPrice} onChange={(e) => set('dieselPrice')(e.target.value)} />
             </Field>
           </div>
           </FormSection>
@@ -224,6 +268,8 @@ export function WorkLogForm({ open, onClose, mode, record }: { open: boolean; on
         {mode === 'create' && !isManager && user && <p className="text-xs text-stone-500">Kayıt patron onayına gider. Onaylanana kadar düzenleyebilirsiniz.</p>}
       </div>
     </Sheet>
+    {addingSite && <QuickSiteSheet onClose={() => setAddingSite(false)} onCreated={(id) => { pickSite(id); setSiteAdded(true) }} />}
+    </>
   )
 }
 

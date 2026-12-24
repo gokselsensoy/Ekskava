@@ -258,25 +258,41 @@ namespace Infrastructure.Persistence.QueryRepositories
             var dto = new LookupsDto
             {
                 Machines = (await NotDeleted(_context.Machines).AsNoTracking().Where(m => m.IsActive).OrderBy(m => m.Name)
-                    .Select(m => new { m.Id, m.Name, m.Type, m.MeterType, m.CurrentMeterReading, m.PlateNumber }).ToListAsync(cancellationToken))
-                    .Select(m => new MachineLookupItem(m.Id, m.Name, m.Type.ToString(), m.MeterType.ToString(), m.CurrentMeterReading, m.PlateNumber)).ToList(),
-                Sites = await NotDeleted(_context.Sites).AsNoTracking().Where(s => s.Status == SiteStatus.Active).OrderBy(s => s.Name)
-                    .Select(s => new LookupItem(s.Id, s.Name)).ToListAsync(cancellationToken)
+                    .Select(m => new { m.Id, m.Name, m.Type, m.MeterType, m.CurrentMeterReading, m.PlateNumber, m.BillingUnit, m.DefaultHourlyBillingRate }).ToListAsync(cancellationToken))
+                    .Select(m => new MachineLookupItem(m.Id, m.Name, m.Type.ToString(), m.MeterType.ToString(), m.CurrentMeterReading, m.PlateNumber,
+                        m.BillingUnit.ToString(), includeManagerLists ? m.DefaultHourlyBillingRate : null)).ToList(),
             };
+            var today = Application.Shared.Time.AppClock.Today;
+            var customers = await NotDeleted(_context.Customers).AsNoTracking().OrderBy(c => c.Name).Select(c => new LookupItem(c.Id, c.Name)).ToListAsync(cancellationToken);
+            var customerNames = customers.ToDictionary(c => c.Id, c => c.Name);
+            var sites = (await NotDeleted(_context.Sites).AsNoTracking().OrderBy(s => s.Name)
+                    .Select(s => new { s.Id, s.Name, s.CustomerId, s.PricePerTrip, s.Status }).ToListAsync(cancellationToken))
+                .Select(s => includeManagerLists
+                    ? new SiteLookupItem(s.Id, s.Name, s.CustomerId, s.CustomerId is { } c ? customerNames.GetValueOrDefault(c) : null, s.PricePerTrip, s.Status == SiteStatus.Active)
+                    : new SiteLookupItem(s.Id, s.Name, null, null, null, s.Status == SiteStatus.Active)).ToList();
+            dto.Sites = sites.Where(s => s.IsActive).ToList();
 
             if (includeManagerLists)
             {
                 dto.Drivers = (await NotDeleted(_context.Drivers).AsNoTracking().Where(d => d.IsActive).OrderBy(d => d.FullName)
-                    .Select(d => new { d.Id, d.FullName, d.EmploymentType }).ToListAsync(cancellationToken))
-                    .Select(d => new DriverLookupItem(d.Id, d.FullName, d.EmploymentType.ToString())).ToList();
-                dto.Customers = await NotDeleted(_context.Customers).AsNoTracking().OrderBy(c => c.Name)
-                    .Select(c => new LookupItem(c.Id, c.Name)).ToListAsync(cancellationToken);
+                    .Select(d => new
+                    {
+                        d.Id, d.FullName, d.EmploymentType,
+                        PayType = _context.DriverRates.Where(r => r.DriverId == d.Id && r.EffectiveFrom <= today).OrderByDescending(r => r.EffectiveFrom).Select(r => (PayType?)r.PayType).FirstOrDefault()
+                    }).ToListAsync(cancellationToken))
+                    .Select(d => new DriverLookupItem(d.Id, d.FullName, d.EmploymentType.ToString(), d.PayType == PayType.Hourly)).ToList();
+                dto.Customers = customers;
+                dto.AllSites = sites;
             }
             else if (selfDriverId is { } selfId)
             {
                 dto.Drivers = (await NotDeleted(_context.Drivers).AsNoTracking().Where(d => d.Id == selfId)
-                    .Select(d => new { d.Id, d.FullName, d.EmploymentType }).ToListAsync(cancellationToken))
-                    .Select(d => new DriverLookupItem(d.Id, d.FullName, d.EmploymentType.ToString())).ToList();
+                    .Select(d => new
+                    {
+                        d.Id, d.FullName, d.EmploymentType,
+                        PayType = _context.DriverRates.Where(r => r.DriverId == d.Id && r.EffectiveFrom <= today).OrderByDescending(r => r.EffectiveFrom).Select(r => (PayType?)r.PayType).FirstOrDefault()
+                    }).ToListAsync(cancellationToken))
+                    .Select(d => new DriverLookupItem(d.Id, d.FullName, d.EmploymentType.ToString(), d.PayType == PayType.Hourly)).ToList();
             }
             return dto;
         }

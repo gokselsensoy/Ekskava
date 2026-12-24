@@ -15,6 +15,9 @@ namespace Application.Features.Machines.DTOs
         public MachineOwnership Ownership { get; set; } = MachineOwnership.Owned;
         public string? RentalSupplier { get; set; }
         public decimal? RentalCostPerHour { get; set; }
+        /// <summary>Saat; kamyonda sefer / m³ / kg.</summary>
+        public BillingUnit BillingUnit { get; set; } = BillingUnit.Hour;
+        /// <summary>Birim fiyat (BillingUnit başına).</summary>
         public decimal? DefaultHourlyBillingRate { get; set; }
         public MeterType MeterType { get; set; } = MeterType.HourMeter;
         public decimal CurrentMeterReading { get; set; }

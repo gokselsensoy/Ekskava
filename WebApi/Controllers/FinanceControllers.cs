@@ -3,12 +3,19 @@ using Application.Features.AlertRules.Commands.SaveAlertRule;
 using Application.Features.AlertRules.Queries.GetAlertRules;
 using Application.Features.Alerts.Commands.CloseAlert;
 using Application.Features.Alerts.Queries.GetAlerts;
+using Application.Features.CustomerPayments.Commands.SaveCustomerPayment;
+using Application.Features.CustomerPayments.Queries.GetCustomerPayments;
 using Application.Features.Dashboard.Queries.GetDashboard;
 using Application.Features.Dashboard.Queries.GetDriverDashboard;
 using Application.Features.DriverPayments.Commands.DeleteDriverPayment;
 using Application.Features.DriverPayments.Commands.SaveDriverPayment;
 using Application.Features.DriverPayments.Queries.GetDriverPayments;
+using Application.Features.DriverPayments.Queries.GetPayableWorkLogs;
+using Application.Features.Reports.Queries.GetCustomerBalances;
 using Application.Features.Reports.Queries.GetDriverStatement;
+using Application.Features.Reports.Queries.GetMachineStatement;
+using Application.Features.Reports.Queries.GetOverview;
+using Application.Features.Reports.Queries.GetReportExcel;
 using Application.Features.Reports.Queries.GetMachineReport;
 using Application.Features.Reports.Queries.GetPayrollSummary;
 using Application.Features.Reports.Queries.GetSiteReport;
@@ -31,6 +38,11 @@ namespace WebApi.Controllers
         [HttpGet]
         public async Task<IActionResult> Get([FromQuery] GetDriverPaymentsQuery query) => Ok(await Sender.Send(query));
 
+        /// <summary>Ödeme formu: operatörün ödemesi tamamlanmamış puantajları.</summary>
+        [Authorize(Roles = Roles.Managers)]
+        [HttpGet("open-worklogs")]
+        public async Task<IActionResult> OpenWorkLogs([FromQuery] GetPayableWorkLogsQuery query) => Ok(await Sender.Send(query));
+
         [Authorize(Roles = Roles.Managers)]
         [HttpPost]
         public async Task<IActionResult> Create([FromBody] CreateDriverPaymentCommand command) => Ok(await Sender.Send(command));
@@ -49,6 +61,34 @@ namespace WebApi.Controllers
         public async Task<IActionResult> Delete(Guid id)
         {
             await Sender.Send(new DeleteDriverPaymentCommand { Id = id });
+            return NoContent();
+        }
+    }
+
+    /// <summary>Müşterilerden alınan ödemeler ve peşinatlar.</summary>
+    [Authorize(Roles = Roles.Managers)]
+    public class CustomerPaymentsController : ApiControllerBase
+    {
+        public CustomerPaymentsController(ISender sender) : base(sender) { }
+
+        [HttpGet]
+        public async Task<IActionResult> Get([FromQuery] GetCustomerPaymentsQuery query) => Ok(await Sender.Send(query));
+
+        [HttpPost]
+        public async Task<IActionResult> Create([FromBody] CreateCustomerPaymentCommand command) => Ok(await Sender.Send(command));
+
+        [HttpPut("{id:guid}")]
+        public async Task<IActionResult> Update(Guid id, [FromBody] UpdateCustomerPaymentCommand command)
+        {
+            command.Id = id;
+            await Sender.Send(command);
+            return NoContent();
+        }
+
+        [HttpDelete("{id:guid}")]
+        public async Task<IActionResult> Delete(Guid id)
+        {
+            await Sender.Send(new DeleteCustomerPaymentCommand { Id = id });
             return NoContent();
         }
     }
@@ -152,6 +192,27 @@ namespace WebApi.Controllers
         [Authorize(Roles = Roles.Managers)]
         [HttpGet("site-statement")]
         public async Task<IActionResult> SiteStatement([FromQuery] GetSiteStatementQuery query) => Ok(await Sender.Send(query));
+
+        [Authorize(Roles = Roles.Managers)]
+        [HttpGet("overview")]
+        public async Task<IActionResult> Overview([FromQuery] GetOverviewQuery query) => Ok(await Sender.Send(query));
+
+        [Authorize(Roles = Roles.Managers)]
+        [HttpGet("customers")]
+        public async Task<IActionResult> Customers([FromQuery] GetCustomerBalancesQuery query) => Ok(await Sender.Send(query));
+
+        [Authorize(Roles = Roles.Managers)]
+        [HttpGet("machine-statement")]
+        public async Task<IActionResult> MachineStatement([FromQuery] GetMachineStatementQuery query) => Ok(await Sender.Send(query));
+
+        /// <summary>Raporun Excel dosyası.</summary>
+        [Authorize(Roles = Roles.Managers)]
+        [HttpGet("excel")]
+        public async Task<IActionResult> Excel([FromQuery] GetReportExcelQuery query)
+        {
+            var file = await Sender.Send(query);
+            return File(file.Content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", file.FileName);
+        }
     }
 
     public class DashboardController : ApiControllerBase

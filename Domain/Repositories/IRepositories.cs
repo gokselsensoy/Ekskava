@@ -33,6 +33,30 @@ namespace Domain.Repositories
         Task<List<AlertRule>> GetActiveRulesAsync(RecordType recordType, CancellationToken cancellationToken = default);
     }
 
+    public interface IDriverPaymentRepository : IRepository<DriverPayment>
+    {
+        Task<DriverPayment?> GetWithAllocationsAsync(Guid id, CancellationToken cancellationToken = default);
+    }
+
+    public interface ICustomerPaymentRepository : IRepository<CustomerPayment>
+    {
+        /// <summary>Müşteriye veya şantiyeye girilmiş ödeme var mı?</summary>
+        Task<bool> AnyAsync(Guid? customerId, Guid? siteId, CancellationToken cancellationToken = default);
+    }
+
+    public record MissingFuelPriceDay(int ProvinceCode, DateOnly Date);
+
+    /// <summary>Akaryakıt fiyatları şirketten bağımsızdır; metotlar tüm şirketler için çalışır.</summary>
+    public interface IFuelPriceRepository
+    {
+        void Add(FuelPrice price);
+        Task<decimal?> GetDieselAsync(int provinceCode, DateOnly date, CancellationToken cancellationToken = default);
+        /// <summary>Fiyatı olmayan puantajı bulunan ve fiyatı henüz kayıtlı olmayan il-gün çiftleri.</summary>
+        Task<List<MissingFuelPriceDay>> GetMissingDaysAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken = default);
+        /// <summary>Fiyatı boş puantajlara kayıtlı günlük fiyatı yazar.</summary>
+        Task<int> FillWorkLogsAsync(CancellationToken cancellationToken = default);
+    }
+
     /// <summary>Bir hesap kapatmaya giren, takip edilen (tracked) kayıtlar.</summary>
     public record SettlementRecords(List<WorkLog> WorkLogs, List<FuelEntry> FuelEntries, List<Expense> Expenses, List<DriverPayment> Payments)
     {
@@ -47,6 +71,7 @@ namespace Domain.Repositories
 
     public interface IWorkLogRepository : IRepository<WorkLog>
     {
+        Task<List<WorkLog>> GetByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default);
         Task<List<WorkLog>> GetByDriverAndDateRangeAsync(Guid driverId, DateOnly from, DateOnly? to, CancellationToken cancellationToken = default);
     }
 }

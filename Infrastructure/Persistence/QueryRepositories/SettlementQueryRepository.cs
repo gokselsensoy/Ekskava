@@ -30,11 +30,14 @@ namespace Infrastructure.Persistence.QueryRepositories
                 Rates = await _context.DriverRates.AsNoTracking().Where(r => driverId == null || r.DriverId == driverId)
                     .Select(r => new DriverRateRow { DriverId = r.DriverId, EffectiveFrom = r.EffectiveFrom, PayType = r.PayType, Amount = r.Amount }).ToListAsync(ct),
                 Open = await LoadItemsAsync(
-                    NotDeleted(_context.WorkLogs).Where(x => x.SettlementId == null && x.WorkDate <= to && (driverId == null || x.DriverId == driverId)),
+                    NotDeleted(_context.WorkLogs).Where(x => x.SettlementId == null && (x.PaidAmount == 0 || x.PaidAmount < x.DriverCost) && x.WorkDate <= to && (driverId == null || x.DriverId == driverId)),
                     NotDeleted(_context.FuelEntries).Where(x => x.SettlementId == null && x.Date <= to && x.DriverId != null && x.PaymentMethod == PaymentMethod.PaidByDriver && (driverId == null || x.DriverId == driverId)),
                     NotDeleted(_context.Expenses).Where(x => x.SettlementId == null && x.Date <= to && x.DriverId != null && x.PaymentMethod == PaymentMethod.PaidByDriver && (driverId == null || x.DriverId == driverId)),
-                    NotDeleted(_context.DriverPayments).Where(x => x.SettlementId == null && (driverId == null || x.DriverId == driverId)), ct),
+                    NotDeleted(_context.DriverPayments).Where(x => x.SettlementId == null && x.Allocations.Sum(a => a.Amount) < x.Amount && (driverId == null || x.DriverId == driverId)), ct),
                 Settlements = await Project(NotDeleted(_context.DriverSettlements).AsNoTracking().Where(x => driverId == null || x.DriverId == driverId)).ToListAsync(ct),
+                DirectPaid = await NotDeleted(_context.WorkLogs).AsNoTracking()
+                    .Where(x => x.PaidAmount > 0 && x.WorkDate >= from && x.WorkDate <= to && (driverId == null || x.DriverId == driverId))
+                    .GroupBy(x => x.DriverId).Select(g => new CompanyPaidRow { DriverId = g.Key, Count = g.Count(), Amount = g.Sum(x => x.PaidAmount) }).ToListAsync(ct),
                 CompanyPaid = companyFuel.Concat(companyExpenses).GroupBy(x => x.DriverId)
                     .Select(g => new CompanyPaidRow { DriverId = g.Key, Count = g.Sum(x => x.Count), Amount = g.Sum(x => x.Amount) }).ToList()
             };
@@ -114,7 +117,8 @@ namespace Infrastructure.Persistence.QueryRepositories
                     OvertimeHours = w.OvertimeHours,
                     PayType = w.Pay.PayType.ToString(),
                     PayRate = w.Pay.Rate,
-                    Amount = w.DriverCost,
+                    Amount = w.DriverCost - w.PaidAmount,
+                    AlreadyPaid = w.PaidAmount,
                     IsPending = w.Status == RecordStatus.Pending
                 }).ToListAsync(ct),
                 Reimbursements = fuelRows.Select(f => new SettlementReimbursementLine
@@ -128,7 +132,7 @@ namespace Infrastructure.Persistence.QueryRepositories
                 })).OrderBy(x => x.Date).ToList(),
                 Payments = await payments.AsNoTracking().OrderBy(p => p.Date).Select(p => new SettlementPaymentLine
                 {
-                    Id = p.Id, DriverId = p.DriverId, Date = p.Date, Type = p.Type, Amount = p.Amount, Description = p.Description
+                    Id = p.Id, DriverId = p.DriverId, Date = p.Date, Type = p.Type, Amount = p.Amount - p.Allocations.Sum(a => a.Amount), Description = p.Description
                 }).ToListAsync(ct)
             };
         }

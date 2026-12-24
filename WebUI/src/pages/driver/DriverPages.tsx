@@ -5,7 +5,7 @@ import { ClipboardList, Fuel, Receipt, AlertCircle, KeyRound } from 'lucide-reac
 import { api } from '../../lib/api'
 import { useAuth } from '../../lib/auth'
 import { useAction } from '../../lib/hooks'
-import { dateTr, L, label, num, presetRange, timeShort, tl } from '../../lib/format'
+import { dateTr, L, label, num, presetRange, timeShort, tl, workQuantity } from '../../lib/format'
 import type { DriverDashboard, DriverStatement } from '../../lib/types'
 import { Button, Card, ErrorBox, Field, Input, PageHeader, RangePicker, Spinner, Stat, Table } from '../../components/ui'
 import { ExpenseForm, FuelForm, WorkLogForm } from '../../components/RecordForms'
@@ -49,11 +49,11 @@ export function DriverHome() {
             {d.todayLogs.map((w) => (
               <div key={w.id} className="flex items-center justify-between py-2">
                 <div>
-                  <div className="font-medium">{w.machineName ?? '—'} <span className="text-stone-500">· {w.siteName ?? ''}</span></div>
-                  <div className="text-xs text-stone-500">{w.startTime ? `${timeShort(w.startTime)}–${timeShort(w.endTime)} · ` : ''}{w.tripCount ? `${w.tripCount} sefer` : ''}</div>
+                  <div className="font-medium">{w.machineName ?? '—'} {w.siteName && <span className="text-stone-500">· {w.siteName}</span>}</div>
+                  <div className="text-xs text-stone-500">{w.startTime ? `${timeShort(w.startTime)}–${timeShort(w.endTime)} · ` : ''}{w.tripCount && w.billingUnit !== 'Trip' ? `${w.tripCount} sefer` : ''}</div>
                   <div className="mt-1"><StatusBadges status={w.status} isCorrected={w.isCorrected} alerts={0} /></div>
                 </div>
-                <div className="tabular text-xl font-bold">{num(w.workedHours)} sa</div>
+                <div className="tabular text-xl font-bold">{num(workQuantity(w))} {L.billingShort[w.billingUnit]}</div>
               </div>
             ))}
           </div>
@@ -122,6 +122,7 @@ function MyStatement() {
 
 export function StatementView({ s }: { s: DriverStatement }) {
   const b = s.balance
+  const paid = s.lines.reduce((a, l) => a + l.paidAmount, 0)
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -144,15 +145,16 @@ export function StatementView({ s }: { s: DriverStatement }) {
         {b.pendingRecords > 0 && <div className="mt-2 text-xs text-amber-700">{b.pendingRecords} kayıt onay bekliyor; tutarlar değişebilir.</div>}
       </div>
       {s.lines.length > 0 && (
-        <Table head={['Tarih', 'Makine', 'Şantiye', 'Saat', 'Sefer', 'Tarife', 'Tutar', '']}>
+        <Table head={['Tarih', 'Makine', 'Şantiye', 'Saat', 'Sefer / m³ / kg', 'Tarife', 'Tutar', 'Ödenen', 'Kalan', '']}
+          foot={<tr className="tabular"><td colSpan={3}>Toplam</td><td>{num(b.hours)}</td><td>{num(b.trips)} sefer</td><td /><td>{tl(b.workEarnings)}</td><td>{tl(paid)}</td><td>{tl(b.workEarnings - paid)}</td><td /></tr>}>
           {s.lines.map((l) => (
             <tr key={l.workLogId}>
               <td>{dateTr(l.date)}</td><td>{l.machineName ?? '—'}</td><td>{l.siteName ?? '—'}</td>
               <td className="tabular">{num(l.hours)}{l.overtimeHours ? <span className="text-xs text-stone-500"> (+{num(l.overtimeHours)} fm)</span> : null}</td>
-              <td className="tabular">{l.tripCount ?? ''}</td>
+              <td className="tabular">{[l.tripCount ? `${num(l.tripCount)} sefer` : null, l.volumeM3 ? `${num(l.volumeM3)} m³` : null, l.weightKg ? `${num(l.weightKg)} kg` : null].filter(Boolean).join(' · ')}</td>
               <td className="tabular">{tl(l.payRate)}{L.payUnit[l.payType]}</td>
-              <td className="tabular font-medium">{tl(l.cost)}</td>
-              <td><StatusBadges status={l.status} isCorrected={l.isCorrected} alerts={0} /></td>
+              <td className="tabular font-medium">{tl(l.cost)}</td><td className="tabular">{tl(l.paidAmount)}</td><td className="tabular">{tl(l.cost - l.paidAmount)}</td>
+              <td><StatusBadges status={l.status} isCorrected={l.isCorrected} alerts={0} isPaid={l.cost > 0 ? l.paidAmount >= l.cost : null} partial={l.paidAmount > 0} /></td>
             </tr>
           ))}
         </Table>
@@ -163,8 +165,8 @@ export function StatementView({ s }: { s: DriverStatement }) {
         </Table>
       )}
       {s.payments.length > 0 && (
-        <Table head={['Tarih', 'Ödeme', 'Yöntem', 'Açıklama', 'Tutar']}>
-          {s.payments.map((p) => <tr key={p.id}><td>{dateTr(p.date)}</td><td>{label(L.driverPaymentType, p.type)}</td><td>{label(L.paymentMethod, p.method)}</td><td>{p.description}</td><td className="tabular">{tl(p.amount)}</td></tr>)}
+        <Table head={['Tarih', 'Ödeme', 'Yöntem', 'Ödenen puantajlar', 'Açıklama', 'Tutar']}>
+          {s.payments.map((p) => <tr key={p.id}><td>{dateTr(p.date)}</td><td>{label(L.driverPaymentType, p.type)}</td><td>{label(L.paymentMethod, p.method)}</td><td>{p.allocations.length ? p.allocations.map((a) => dateTr(a.date, false)).join(', ') : p.settlementId || p.isSettlementEntry ? 'Hesap kapatma' : '—'}</td><td>{p.description}</td><td className="tabular">{tl(p.amount)}</td></tr>)}
         </Table>
       )}
     </div>

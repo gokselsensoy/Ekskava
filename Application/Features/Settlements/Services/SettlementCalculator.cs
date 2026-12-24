@@ -21,14 +21,15 @@ namespace Application.Features.Settlements.Services
             var payments = src.Open.Payments.ToLookup(x => x.DriverId);
             var settlements = src.Settlements.ToLookup(x => x.DriverId);
             var companyPaid = src.CompanyPaid.ToDictionary(x => x.DriverId);
+            var directPaid = src.DirectPaid.ToDictionary(x => x.DriverId, x => x.Amount);
 
             return src.Drivers.Select(d => Build(d, rates[d.Id].ToList(), logs[d.Id].ToList(), reimbursements[d.Id].ToList(), payments[d.Id].ToList(),
-                settlements[d.Id].ToList(), companyPaid.GetValueOrDefault(d.Id), from, to, includePrevious, includeLater)).ToList();
+                settlements[d.Id].ToList(), companyPaid.GetValueOrDefault(d.Id), directPaid.GetValueOrDefault(d.Id), from, to, includePrevious, includeLater)).ToList();
         }
 
         private static SettlementDueDto Build(DriverInfoRow driver, List<DriverRateRow> rates, List<SettlementWorkLine> logs,
             List<SettlementReimbursementLine> reimbursements, List<SettlementPaymentLine> payments, List<SettlementDto> settlements,
-            CompanyPaidRow? companyPaid, DateOnly from, DateOnly to, bool? includePrevious, bool includeLater)
+            CompanyPaidRow? companyPaid, decimal directPaid, DateOnly from, DateOnly to, bool? includePrevious, bool includeLater)
         {
             // Maaşı daha önce ödenmiş günler tekrar tahakkuk etmez.
             var paidRanges = settlements.Where(s => s.SalaryAmount > 0).Select(s => (s.PeriodFrom, s.PeriodTo)).ToList();
@@ -85,6 +86,7 @@ namespace Application.Features.Settlements.Services
                 CompanyPaidAmount = companyPaid?.Amount ?? 0,
                 AlreadyPaidAmount = overlapping.Sum(s => s.PaidAmount),
                 LastPaidDate = overlapping.Count == 0 ? null : overlapping.Max(s => s.PaidDate),
+                DirectPaidAmount = directPaid,
                 Items = items
             };
             dto.NetAmount = ToTotals(dto).Net;

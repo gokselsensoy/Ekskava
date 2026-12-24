@@ -5,9 +5,10 @@ import { AlertTriangle, Check, KeyRound, Pencil, Plus, Trash2, X } from 'lucide-
 import { api } from '../../lib/api'
 import { useAuth } from '../../lib/auth'
 import { useAction, useLookups } from '../../lib/hooks'
-import { dateTimeTr, dateTr, L, label, num, numStr, options, parseNum, presetRange, tl, todayIso } from '../../lib/format'
+import { dateTimeTr, dateTr, L, label, num, numStr, options, parseNum, presetRange, tl } from '../../lib/format'
 import type { Alert, AlertRule, CompanySettings, DriverPayment, DriverPaymentSummary, Paged, PagedWithSummary, UserItem } from '../../lib/types'
 import { Badge, Button, Card, confirmAction, cx, Empty, ErrorBox, Field, Input, NumInput, PageHeader, Pager, RangePicker, Select, Sheet, Spinner, Stat, Table, Tabs, Textarea, Toggle } from '../../components/ui'
+import { PaymentForm } from '../../components/PaymentForm'
 import { useOperatorAccount } from '../../components/OperatorAccount'
 import { toast } from '../../components/toast'
 
@@ -28,7 +29,7 @@ export function PaymentsPage() {
   const s = q.data?.summary
   return (
     <div>
-      <PageHeader title="Avans ve ödemeler" subtitle="Avans, prim ve kesintiler; dönem ödemeleri Hesap kapatma sayfasından yapılır"
+      <PageHeader title="Avans ve ödemeler" subtitle="Puantaj ödemeleri, avans, prim ve kesintiler"
         actions={<Button onClick={() => setForm({})}><Plus className="size-4" /> Ödeme ekle</Button>} />
       <div className="mb-4 space-y-2">
         <RangePicker value={range} onChange={(r) => { setRange(r); setPage(1) }} />
@@ -53,6 +54,7 @@ export function PaymentsPage() {
               <div className="min-w-0">
                 <div className="font-semibold">{p.driverName}</div>
                 <div className="truncate text-sm text-stone-500">{dateTr(p.date)} · {label(L.driverPaymentType, p.type)} · {label(L.paymentMethod, p.method)}{p.description ? ` · ${p.description}` : ''}</div>
+                {p.allocations.length > 0 && <div className="mt-0.5 truncate text-[13px] text-stone-600">{p.allocations.length} puantaj: {p.allocations.map((a) => `${dateTr(a.date, false)}${a.machineName ? ` ${a.machineName}` : ''}`).join(', ')}</div>}
                 {p.settlementId && !p.isSettlementEntry && <div className="mt-1"><Badge tone="green">Hesaptan düşüldü</Badge></div>}
               </div>
               <div className={cx('tabular font-bold', p.type === 'Deduction' && 'text-red-600')}>{p.type === 'Deduction' ? '−' : ''}{tl(p.amount)}</div>
@@ -63,40 +65,6 @@ export function PaymentsPage() {
       )}
       {form && <PaymentForm p={form.p} defaultDriverId={driverId} onClose={() => setForm(null)} />}
     </div>
-  )
-}
-
-function PaymentForm({ p, defaultDriverId, onClose }: { p?: DriverPayment; defaultDriverId?: string; onClose: () => void }) {
-  const { data: lk } = useLookups()
-  const [f, setF] = useState({ driverId: p?.driverId ?? defaultDriverId ?? '', date: p?.date ?? todayIso(), type: p?.type ?? 'Advance', amount: numStr(p?.amount), method: p?.method ?? 'Cash', description: p?.description ?? '' })
-  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((s) => ({ ...s, [k]: e.target.value }))
-  const inv = ['payments', 'reports', 'driver-dashboard', 'settlements']
-  const save = useAction(() => {
-    const body = { ...f, amount: parseNum(f.amount), description: f.description || null }
-    return p ? api.put(`/driverpayments/${p.id}`, body) : api.post('/driverpayments', body)
-  }, { success: 'Ödeme kaydedildi', invalidate: inv, onSuccess: onClose })
-  const del = useAction(() => api.del(`/driverpayments/${p!.id}`), { success: 'Silindi', invalidate: inv, onSuccess: onClose })
-  const submit = () => {
-    if (!f.driverId) return toast.error('Operatör seçin')
-    if (!parseNum(f.amount)) return toast.error('Tutar girin')
-    save.mutate(undefined)
-  }
-  return (
-    <Sheet open onClose={onClose} title={p ? 'Ödemeyi düzenle' : 'Ödeme ekle'} description="Avans, maaş, prim ya da masraf iadesi gibi operatöre yapılan ödemeleri girin. Hakedişten düşülür."
-      footer={<div className="flex gap-2">
-        <Button className="flex-1" size="lg" loading={save.isPending} onClick={submit}>Kaydet</Button>
-        {p && <Button variant="ghost" className="text-red-600" onClick={() => confirmAction('Ödeme silinsin mi?') && del.mutate(undefined)}><Trash2 className="size-4" /></Button>}
-      </div>}>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Operatör *" className="col-span-2"><Select value={f.driverId} onChange={set('driverId')} placeholder="Seçin" options={(lk?.drivers ?? []).map((d) => ({ value: d.id, label: d.name }))} /></Field>
-        <Field label="Tarih"><Input type="date" value={f.date} onChange={set('date')} /></Field>
-        <Field label="Tür"><Select value={f.type} onChange={set('type')} options={options(L.driverPaymentType)} /></Field>
-        <Field label="Tutar (TL) *"><NumInput value={f.amount} onChange={set('amount')} className="text-lg" /></Field>
-        <Field label="Yöntem"><Select value={f.method} onChange={set('method')} options={options({ Cash: 'Nakit', BankTransfer: 'Havale/EFT', CompanyCard: 'Şirket kartı' })} /></Field>
-        <Field label="Açıklama" className="col-span-2"><Textarea value={f.description} onChange={set('description')} /></Field>
-      </div>
-      <p className="mt-3 text-xs text-stone-500">Prim operatörün alacağını artırır; avans, maaş ödemesi, masraf iadesi ve kesinti azaltır.</p>
-    </Sheet>
   )
 }
 
@@ -329,6 +297,12 @@ function ResetPassword({ u, onClose }: { u: UserItem; onClose: () => void }) {
   )
 }
 
+/** Plaka koduna göre sıralı iller. */
+const PROVINCES = ('Adana,Adıyaman,Afyonkarahisar,Ağrı,Amasya,Ankara,Antalya,Artvin,Aydın,Balıkesir,Bilecik,Bingöl,Bitlis,Bolu,Burdur,Bursa,Çanakkale,Çankırı,Çorum,Denizli,'
+  + 'Diyarbakır,Edirne,Elazığ,Erzincan,Erzurum,Eskişehir,Gaziantep,Giresun,Gümüşhane,Hakkari,Hatay,Isparta,Mersin,İstanbul,İzmir,Kars,Kastamonu,Kayseri,Kırklareli,Kırşehir,'
+  + 'Kocaeli,Konya,Kütahya,Malatya,Manisa,Kahramanmaraş,Mardin,Muğla,Muş,Nevşehir,Niğde,Ordu,Rize,Sakarya,Samsun,Siirt,Sinop,Sivas,Tekirdağ,Tokat,'
+  + 'Trabzon,Tunceli,Şanlıurfa,Uşak,Van,Yozgat,Zonguldak,Aksaray,Bayburt,Karaman,Kırıkkale,Batman,Şırnak,Bartın,Ardahan,Iğdır,Yalova,Karabük,Kilis,Osmaniye,Düzce').split(',')
+
 /* ============================ ŞİRKET AYARLARI ============================ */
 export function SettingsPage() {
   const { refresh } = useAuth()
@@ -338,12 +312,12 @@ export function SettingsPage() {
     if (q.data && !f) setF({
       name: q.data.name, taxNumber: q.data.taxNumber ?? '', address: q.data.address ?? '',
       standardDailyHours: numStr(q.data.standardDailyHours), overtimeMultiplier: numStr(q.data.overtimeMultiplier),
-      showEarningsToDrivers: q.data.showEarningsToDrivers, serviceDueWarningHours: String(q.data.serviceDueWarningHours),
+      fuelPriceProvinceCode: String(q.data.fuelPriceProvinceCode), showEarningsToDrivers: q.data.showEarningsToDrivers, serviceDueWarningHours: String(q.data.serviceDueWarningHours),
     })
   }, [q.data, f])
   const save = useAction(() => api.put('/company/settings', {
     ...f, standardDailyHours: parseNum(f!.standardDailyHours as string), overtimeMultiplier: parseNum(f!.overtimeMultiplier as string),
-    serviceDueWarningHours: parseNum(f!.serviceDueWarningHours as string), taxNumber: f!.taxNumber || null, address: f!.address || null,
+    serviceDueWarningHours: parseNum(f!.serviceDueWarningHours as string), taxNumber: f!.taxNumber || null, address: f!.address || null, fuelPriceProvinceCode: Number(f!.fuelPriceProvinceCode),
   }), { success: 'Ayarlar kaydedildi', invalidate: ['settings'], onSuccess: () => void refresh() })
   if (q.isLoading || !f) return <Spinner />
   const set = (k: string) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
@@ -360,6 +334,7 @@ export function SettingsPage() {
           <Field label="Günlük normal çalışma (saat)" hint="Varsayılan: bunun üstü fazla mesai sayılır. Operatörün ücretinde ayrı süre verilebilir veya fazla mesai kapatılabilir."><NumInput value={f.standardDailyHours as string} onChange={set('standardDailyHours')} /></Field>
           <Field label="Fazla mesai çarpanı" hint="Fazla mesai ücreti girilmemişse: saat ücreti × çarpan (örn 1,5)"><NumInput value={f.overtimeMultiplier as string} onChange={set('overtimeMultiplier')} /></Field>
           <Field label="Bakım uyarısı (kala saat)" hint="Bakıma bu kadar saat kala uyar"><NumInput value={f.serviceDueWarningHours as string} onChange={set('serviceDueWarningHours')} /></Field>
+          <Field label="Mazot fiyatı ili" hint="Puantajlara o günün pompa fiyatı bu ilden otomatik yazılır"><Select value={f.fuelPriceProvinceCode as string} onChange={set('fuelPriceProvinceCode')} searchable options={PROVINCES.map((name, i) => ({ value: String(i + 1), label: name })).sort((a, b) => a.label.localeCompare(b.label, 'tr'))} /></Field>
         </div>
         <Toggle checked={f.showEarningsToDrivers as boolean} onChange={(v) => setF({ ...f, showEarningsToDrivers: v })}
           label="Operatörler kendi kazancını ve bakiyesini görsün" hint="Kapalıysa operatörler yalnızca saat/sefer bilgisini görür" />

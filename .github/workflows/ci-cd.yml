@@ -71,6 +71,7 @@ jobs:
           curl -fs http://localhost:5219/settlements | grep -q '<div id="root">'
           python3 tests/e2e/settlements_e2e.py http://localhost:5219
           python3 tests/e2e/accounts_e2e.py http://localhost:5219
+          python3 tests/e2e/reports_e2e.py http://localhost:5219
 
       - name: API günlüğü
         if: failure()

@@ -20,7 +20,9 @@ namespace Domain.Entities
         public string? RentalSupplier { get; private set; }
         /// <summary>Kiralık makine için saatlik kira maliyeti.</summary>
         public decimal? RentalCostPerHour { get; private set; }
-        /// <summary>Müşteriye varsayılan saatlik fatura ücreti (puantaja snapshot olarak yazılır).</summary>
+        /// <summary>Müşteriye hangi birimden fatura edilir (saat; kamyonda sefer / m³ / kg).</summary>
+        public BillingUnit BillingUnit { get; private set; }
+        /// <summary>Müşteriye varsayılan BİRİM fiyat; birim <see cref="BillingUnit"/> ile belirlenir (puantaja snapshot olarak yazılır).</summary>
         public decimal? DefaultHourlyBillingRate { get; private set; }
 
         public MeterType MeterType { get; private set; }
@@ -45,6 +47,7 @@ namespace Domain.Entities
                 CompanyId = companyId,
                 MeterType = meterType,
                 CurrentMeterReading = initialMeterReading,
+                BillingUnit = BillingUnit.Hour,
                 Ownership = MachineOwnership.Owned
             };
             machine.Rename(name, type);
@@ -78,10 +81,15 @@ namespace Domain.Entities
             RentalCostPerHour = ownership == MachineOwnership.Rented ? rentalCostPerHour : null;
         }
 
-        public void SetBillingRate(decimal? hourlyBillingRate)
+        public void SetBilling(BillingUnit unit, decimal? unitPrice)
         {
-            if (hourlyBillingRate is < 0) throw new BusinessRuleException("Fatura ücreti negatif olamaz.");
-            DefaultHourlyBillingRate = hourlyBillingRate;
+            if (unitPrice is < 0) throw new BusinessRuleException("Fatura ücreti negatif olamaz.");
+            if (Type == MachineType.DumpTruck && unit == BillingUnit.Hour)
+                throw new BusinessRuleException("Kamyon için sefer, metreküp veya kilogram seçin.");
+            if (Type != MachineType.DumpTruck && unit != BillingUnit.Hour)
+                throw new BusinessRuleException("Sefer, metreküp ve kilogram yalnızca kamyonlar için seçilebilir.");
+            BillingUnit = unit;
+            DefaultHourlyBillingRate = unitPrice;
         }
 
         public void ConfigureService(decimal? serviceInterval, decimal? lastServiceMeterReading)

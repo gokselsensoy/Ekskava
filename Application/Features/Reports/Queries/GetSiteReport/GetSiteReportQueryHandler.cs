@@ -24,15 +24,14 @@ namespace Application.Features.Reports.Queries.GetSiteReport
             var rows = await _reportRepository.GetSiteRowsAsync(request.From, request.To, ct);
             var items = rows.Select(r =>
             {
-                var tripBilling = WorkPayCalculator.Round(r.Trips * (r.PricePerTrip ?? 0));
-                var totalBilling = r.HourlyBilling + tripBilling;
+                var totalBilling = r.HourlyBilling + r.TripBilling;
                 var totalCost = WorkPayCalculator.Round(r.DriverCost + r.FuelAmount + r.ExpenseAmount);
                 return new SiteReportItemDto
                 {
                     SiteId = r.SiteId, SiteName = r.SiteName, CustomerName = r.CustomerName, Status = r.Status, PricePerTrip = r.PricePerTrip,
-                    WorkDays = r.WorkDays, Hours = r.Hours, Trips = r.Trips, VolumeM3 = r.VolumeM3, HourlyBilling = r.HourlyBilling,
+                    WorkDays = r.WorkDays, Hours = r.Hours, Trips = r.Trips, VolumeM3 = r.VolumeM3, WeightKg = r.WeightKg, HourlyBilling = r.HourlyBilling,
                     DriverCost = r.DriverCost, FuelAmount = r.FuelAmount, ExpenseAmount = r.ExpenseAmount,
-                    TripBilling = tripBilling, TotalBilling = totalBilling, TotalCost = totalCost,
+                    TripBilling = r.TripBilling, TotalBilling = totalBilling, TotalCost = totalCost,
                     Profit = WorkPayCalculator.Round(totalBilling - totalCost)
                 };
             }).OrderByDescending(x => x.TotalBilling).ToList();

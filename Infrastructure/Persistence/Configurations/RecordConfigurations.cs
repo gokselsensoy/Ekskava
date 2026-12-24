@@ -1,4 +1,5 @@
 using Domain.Entities;
+using Domain.Enums;
 using Domain.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -21,6 +22,15 @@ namespace Infrastructure.Persistence.Configurations
             builder.Property(x => x.MeterStart).HasPrecision(12, 1);
             builder.Property(x => x.MeterEnd).HasPrecision(12, 1);
             builder.Property(x => x.VolumeM3).HasPrecision(12, 2);
+            builder.Property(x => x.WeightKg).HasPrecision(14, 2);
+            builder.Ignore(x => x.RemainingCost);
+            builder.Ignore(x => x.BillingQuantity);
+            // Eski kayıtların tamamı saatlik faturalanmıştı.
+            builder.Property(x => x.BillingUnit).HasDefaultValue(BillingUnit.Hour).HasSentinel((BillingUnit)0);
+            builder.Property(x => x.BillingHourlyRate).HasPrecision(18, 4); // kg fiyatı kuruşun altında olabilir
+            builder.Property(x => x.DieselPrice).HasPrecision(12, 3);
+            // Eşzamanlılık belirteci: aynı puantaja aynı anda iki ödeme fazladan yazılamaz.
+            builder.Property(x => x.PaidAmount).IsConcurrencyToken();
             builder.Property(x => x.Notes).HasMaxLength(1000);
             builder.Property(x => x.ExternalMachine).HasMaxLength(150);
 

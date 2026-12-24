@@ -34,13 +34,17 @@ namespace Application.Features.Reports.Queries.GetDriverStatement
             var period = (await _reportRepository.GetDriverMoneyAsync(request.From, request.To, driverId, ct)).FirstOrDefault();
             var before = (await _reportRepository.GetDriverMoneyAsync(null, request.From.AddDays(-1), driverId, ct)).FirstOrDefault();
 
+            var reimbursements = await _reportRepository.GetReimbursementLinesAsync(driverId, request.From, request.To, ct);
+            foreach (var line in reimbursements.Where(x => x.Kind.StartsWith("Masraf ("))) // "Masraf (Food)" → "Masraf (Yemek)"
+                line.Kind = $"Masraf ({ReportLabels.Category(line.Kind[8..^1])})";
+
             return new DriverStatementDto
             {
                 From = request.From,
                 To = request.To,
                 Balance = DriverBalanceCalculator.Build(driver, period, before, rates, request.From, request.To),
                 Lines = await _reportRepository.GetDriverStatementLinesAsync(driverId, request.From, request.To, ct),
-                Reimbursements = await _reportRepository.GetReimbursementLinesAsync(driverId, request.From, request.To, ct),
+                Reimbursements = reimbursements,
                 Payments = await _reportRepository.GetPaymentLinesAsync(driverId, request.From, request.To, ct)
             };
         }

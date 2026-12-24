@@ -34,7 +34,7 @@ namespace Application.Features.Records.Commands.DeleteRecord
                 if (record.Status == RecordStatus.Approved) throw new BusinessRuleException("Onaylanmış kayıt silinemez.");
             }
 
-            record.EnsureNotSettled();
+            record.EnsureCanDelete();
             _loader.Delete(record);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
         }

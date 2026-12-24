@@ -29,6 +29,7 @@ namespace Application.Features.Reports.Queries.GetMachineReport
                     MachineId = r.MachineId, MachineName = r.MachineName, Type = r.Type, Ownership = r.Ownership, MeterType = r.MeterType,
                     RentalCostPerHour = r.RentalCostPerHour, CurrentMeterReading = r.CurrentMeterReading, NextServiceAt = r.NextServiceAt,
                     WorkDays = r.WorkDays, WorkedHours = r.WorkedHours, MeterHours = r.MeterHours, Trips = r.Trips,
+                    VolumeM3 = r.VolumeM3, WeightKg = r.WeightKg, BillingUnit = r.BillingUnit,
                     FuelLiters = r.FuelLiters, FuelAmount = r.FuelAmount, MaintenanceCost = r.MaintenanceCost,
                     ExpenseAmount = r.ExpenseAmount, DriverCost = r.DriverCost, BillingAmount = r.BillingAmount
                 };

@@ -22,6 +22,14 @@ ProjectBase şablonundan türetildi (.NET 10, Clean Architecture):
 - Hesap (`User`) şirketten bağımsızdır; şirketteki rolü ve operatör kartı `CompanyMember` ile bağlanır. Aynı e-postayı ikinci bir patron eklerse yeni hesap açılmaz, mevcut hesap bağlanır ve şifre belirlenemez. Operatör üst menüden şirket değiştirir.
 - Birden fazla şirkete bağlı hesabın şifresi, e-postası ve kullanıcı adı patronlar tarafından değiştirilemez.
 
+## Hesaplama ve ödeme kuralları
+
+- **Birim:** kamyon sefer, m³ veya kg ile; diğer makineler saatle hesaplanır. Fiyat ve birim puantaja kayıt anında kopyalanır; tarife sonradan değişse de eski kayıt değişmez. Şantiyede sefer fiyatı varsa seferle çalışan kamyonun fiyatının yerine geçer.
+- **Operatör ödemesi:** avans/hakediş ödemesi puantajlara dağıtılabilir (`WorkLogPayment`), puantaj kısmen ödenebilir. Puantaja sayılmayan kısım sonraki hesap kapatmada düşülür.
+- **Müşteri ödemesi:** `CustomerPayment`; peşinat da bir ödeme türüdür ve hakedişten düşülür. Şantiyesiz ödeme müşterinin tüm işlerine sayılır.
+- **Mazot fiyatı:** puantaja o günün pompa fiyatı yazılır. Opet'in üyelik istemeyen, resmî olmayan servisinden alınır; yalnızca il kodu ve tarih gönderilir. Kapatmak için `FuelPrices__Enabled=false`. Servis çalışmazsa kayıtlar etkilenmez, fiyat elle girilebilir.
+- **Excel:** `GET /api/reports/excel?kind=Overview|Payroll|Driver|Machines|Machine|Sites|Statement|Customers`.
+
 ## Çalıştırma (geliştirme)
 
 Gereksinim: .NET 10 SDK, Node 22+, PostgreSQL 16.

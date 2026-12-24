@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
-  Bell, Building2, Check, ChevronsUpDown, ClipboardList, Fuel, Gauge, HardHat, Home, LogOut, Menu, Receipt, Settings, ShieldAlert,
+  Bell, Building2, Check, ChevronsUpDown, ClipboardList, Fuel, Gauge, HardHat, Home, Landmark, LogOut, Menu, Receipt, Settings, ShieldAlert,
   Truck, UserCog, Users, Wallet, HandCoins, BarChart3, MapPin, type LucideIcon,
 } from 'lucide-react'
 import { useAuth } from '../lib/auth'
@@ -23,6 +23,7 @@ const managerNav: NavItem[] = [
   { to: '/expenses', label: 'Masraflar', icon: Receipt, section: 'Kayıtlar' },
   { to: '/settlements', label: 'Hesap kapatma', icon: HandCoins, section: 'Ödeme' },
   { to: '/payments', label: 'Avans ve ödemeler', icon: Wallet, section: 'Ödeme' },
+  { to: '/customer-payments', label: 'Müşteri ödemeleri', icon: Landmark, section: 'Ödeme' },
   { to: '/reports', label: 'Raporlar', icon: BarChart3, section: 'Analiz' },
   { to: '/drivers', label: 'Operatörler', icon: HardHat, section: 'Tanımlar' },
   { to: '/machines', label: 'Makineler', icon: Truck, section: 'Tanımlar' },
@@ -69,14 +70,14 @@ export function AppLayout() {
   return (
     <div className="min-h-dvh lg:pl-[248px]">
       {/* Masaüstü yan menü */}
-      <aside className="bg-olive-panel fixed inset-y-0 left-0 z-30 hidden w-[248px] flex-col px-3.5 py-5 text-cream lg:flex">
+      <aside className="print:hidden bg-olive-panel fixed inset-y-0 left-0 z-30 hidden w-[248px] flex-col px-3.5 py-5 text-cream lg:flex">
         <div className="px-1.5 pb-5">
           <Logo onDark />
           {multi
             ? <button onClick={() => setCompanyOpen(true)} className="mt-2.5 flex w-full items-center gap-2 rounded-xl bg-cream/10 px-3 py-2 text-left text-[13px] font-semibold hover:bg-cream/15"><span className="min-w-0 flex-1 truncate">{user?.companyName}</span><ChevronsUpDown className="size-4 flex-none text-cream/60" /></button>
             : <div className="mt-1.5 truncate pl-0.5 text-xs text-cream/50">{user?.companyName}</div>}
         </div>
-        <nav className="flex-1 space-y-[18px] overflow-y-auto">
+        <nav className="flex-1 space-y-[18px] overflow-y-auto [scrollbar-color:rgba(255,255,255,.18)_transparent] [scrollbar-width:thin]">
           {sections.map((sec) => (
             <div key={sec} className="grid gap-0.5">
               <span className="px-3 pb-1.5 text-[10.5px] font-bold uppercase tracking-[0.14em] text-cream/40">{sec}</span>
@@ -103,7 +104,7 @@ export function AppLayout() {
       </aside>
 
       {/* Mobil üst çubuk */}
-      <header className="bg-olive-panel sticky top-0 z-20 flex items-center justify-between px-4 py-3 text-cream lg:hidden" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
+      <header className="print:hidden bg-olive-panel sticky top-0 z-20 flex items-center justify-between px-4 py-3 text-cream lg:hidden" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
         <div className="min-w-0">
           <Logo onDark size={30} />
           {multi
@@ -114,7 +115,7 @@ export function AppLayout() {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 pb-28 pt-4 sm:px-6 lg:px-9 lg:pb-10 lg:pt-7">
-        <div className="mb-1 text-[13px] text-stone-500">{greeting}{firstName ? `, ${firstName}` : ''}</div>
+        <div className="mb-1 print:hidden text-[13px] text-stone-500">{greeting}{firstName ? `, ${firstName}` : ''}</div>
         {user?.mustChangePassword && location.pathname !== '/account' && (
           <NavLink to="/account" className="mb-4 block rounded-[14px] bg-amber-100 p-3 text-sm text-amber-700">
             Şifreniz yönetici tarafından belirlendi. Güvenliğiniz için <b>şifrenizi değiştirin</b> →

@@ -15,5 +15,9 @@ namespace Domain.ValueObjects
         decimal? VolumeM3,
         string? Notes,
         /// <summary>Dışarıdan operatörün kendi getirdiği makine (şirket makinesi değil). MachineId ile birlikte verilemez.</summary>
-        string? ExternalMachine = null);
+        string? ExternalMachine = null,
+        decimal? WeightKg = null);
+
+    /// <summary>Müşteriye fatura koşulu: birim ve birim fiyat (kayıt anında puantaja kopyalanır).</summary>
+    public record BillingTerms(Domain.Enums.BillingUnit Unit, decimal? UnitPrice);
 }

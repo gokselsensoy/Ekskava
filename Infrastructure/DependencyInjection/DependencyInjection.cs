@@ -33,6 +33,9 @@ namespace Infrastructure.DependencyInjection
             services.AddScoped<IDriverRepository, DriverRepository>();
             services.AddScoped<IAlertRuleRepository, AlertRuleRepository>();
             services.AddScoped<IWorkLogRepository, WorkLogRepository>();
+            services.AddScoped<IDriverPaymentRepository, DriverPaymentRepository>();
+            services.AddScoped<ICustomerPaymentRepository, CustomerPaymentRepository>();
+            services.AddScoped<IFuelPriceRepository, FuelPriceRepository>();
             services.AddScoped<IDriverSettlementRepository, DriverSettlementRepository>();
 
             // Query tarafı (DTO projeksiyonları)
@@ -46,6 +49,7 @@ namespace Infrastructure.DependencyInjection
             services.AddScoped<IFuelEntryQueryRepository, FuelEntryQueryRepository>();
             services.AddScoped<IExpenseQueryRepository, ExpenseQueryRepository>();
             services.AddScoped<IDriverPaymentQueryRepository, DriverPaymentQueryRepository>();
+            services.AddScoped<ICustomerPaymentQueryRepository, CustomerPaymentQueryRepository>();
             services.AddScoped<IRecordRevisionQueryRepository, RecordRevisionQueryRepository>();
             services.AddScoped<IAlertQueryRepository, AlertQueryRepository>();
             services.AddScoped<IReportQueryRepository, ReportQueryRepository>();

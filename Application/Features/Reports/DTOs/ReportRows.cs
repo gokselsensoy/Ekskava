@@ -52,6 +52,9 @@ namespace Application.Features.Reports.DTOs
         public decimal WorkedHours { get; set; }
         public decimal MeterHours { get; set; }
         public int Trips { get; set; }
+        public decimal VolumeM3 { get; set; }
+        public decimal WeightKg { get; set; }
+        public string BillingUnit { get; set; } = default!;
         public decimal FuelLiters { get; set; }
         public decimal FuelAmount { get; set; }
         public decimal MaintenanceCost { get; set; }
@@ -71,7 +74,10 @@ namespace Application.Features.Reports.DTOs
         public decimal Hours { get; set; }
         public int Trips { get; set; }
         public decimal VolumeM3 { get; set; }
+        public decimal WeightKg { get; set; }
         public decimal HourlyBilling { get; set; }
+        /// <summary>Sefer, m³ ve kg ile faturalanan işler.</summary>
+        public decimal TripBilling { get; set; }
         public decimal DriverCost { get; set; }
         public decimal FuelAmount { get; set; }
         public decimal ExpenseAmount { get; set; }

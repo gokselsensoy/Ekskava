@@ -79,6 +79,9 @@ namespace Infrastructure.Persistence.Repositories
     {
         public WorkLogRepository(ApplicationDbContext context) : base(context) { }
 
+        public Task<List<WorkLog>> GetByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default) =>
+            _context.WorkLogs.Where(w => ids.Contains(w.Id)).ToListAsync(cancellationToken);
+
         public Task<List<WorkLog>> GetByDriverAndDateRangeAsync(Guid driverId, DateOnly from, DateOnly? to, CancellationToken cancellationToken = default) =>
             _context.WorkLogs.Where(w => w.DriverId == driverId && w.WorkDate >= from && (to == null || w.WorkDate <= to))
                 .ToListAsync(cancellationToken);

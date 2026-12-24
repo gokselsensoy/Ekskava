@@ -39,7 +39,7 @@ export function useRealtime(enabled: boolean, isManager: boolean) {
       .build()
 
     const refreshRecords = () => {
-      for (const k of ['worklogs', 'fuel', 'expenses', 'dashboard', 'driver-dashboard', 'alerts', 'settlements']) void qc.invalidateQueries({ queryKey: [k] })
+      for (const k of ['worklogs', 'fuel', 'expenses', 'dashboard', 'driver-dashboard', 'alerts', 'settlements', 'payments', 'open-worklogs', 'worklog-payments', 'reports']) void qc.invalidateQueries({ queryKey: [k] })
     }
     conn.on('AlertRaised', (p: { title?: string; message?: string; severity?: string }) => {
       if (isManager) toast.alert(p?.title ?? 'Yeni uyarı', p?.message)

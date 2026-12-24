@@ -1,6 +1,8 @@
 using Application.Abstractions.Services;
 using Application.Exceptions;
 using Application.Shared.Security;
+using Application.Features.FuelPrices;
+using Application.Features.WorkLogs.Services;
 using Domain.Entities;
 using Domain.Repositories;
 using Domain.SeedWork;
@@ -14,16 +16,20 @@ namespace Application.Features.WorkLogs.Commands.UpdateWorkLog
         private readonly IDriverRepository _driverRepository;
         private readonly IRepository<Machine> _machineRepository;
         private readonly IRepository<Site> _siteRepository;
+        private readonly IRepository<Company> _companyRepository;
+        private readonly DieselPriceService _fuelPrices;
         private readonly ICurrentUserService _currentUser;
         private readonly IUnitOfWork _unitOfWork;
 
         public UpdateWorkLogCommandHandler(IWorkLogRepository workLogRepository, IDriverRepository driverRepository, IRepository<Machine> machineRepository,
-            IRepository<Site> siteRepository, ICurrentUserService currentUser, IUnitOfWork unitOfWork)
+            IRepository<Site> siteRepository, IRepository<Company> companyRepository, DieselPriceService fuelPrices, ICurrentUserService currentUser, IUnitOfWork unitOfWork)
         {
             _workLogRepository = workLogRepository;
             _driverRepository = driverRepository;
             _machineRepository = machineRepository;
             _siteRepository = siteRepository;
+            _companyRepository = companyRepository;
+            _fuelPrices = fuelPrices;
             _currentUser = currentUser;
             _unitOfWork = unitOfWork;
         }
@@ -32,17 +38,24 @@ namespace Application.Features.WorkLogs.Commands.UpdateWorkLog
         {
             var driverId = _currentUser.RequireDriverId();
             var log = await _workLogRepository.GetByIdAsync(request.Id, cancellationToken) ?? throw new NotFoundException(nameof(WorkLog), request.Id);
-            if (request.MachineId is { } mid && await _machineRepository.GetByIdAsync(mid, cancellationToken) is null)
-                throw new NotFoundException(nameof(Machine), mid);
-            if (request.SiteId is { } sid && await _siteRepository.GetByIdAsync(sid, cancellationToken) is null)
-                throw new NotFoundException(nameof(Site), sid);
+            Machine? machine = null;
+            if (request.MachineId is { } mid)
+                machine = await _machineRepository.GetByIdAsync(mid, cancellationToken) ?? throw new NotFoundException(nameof(Machine), mid);
+            Site? site = null;
+            if (request.SiteId is { } sid)
+                site = await _siteRepository.GetByIdAsync(sid, cancellationToken) ?? throw new NotFoundException(nameof(Site), sid);
 
             if (!string.IsNullOrWhiteSpace(request.ExternalMachine))
             {
                 var driver = await _driverRepository.GetByIdAsync(driverId, cancellationToken) ?? throw new NotFoundException(nameof(Driver), driverId);
                 driver.EnsureCanUseExternalMachine(request.ExternalMachine);
             }
-            log.UpdateByDriver(driverId, request.ToDetails());
+            // Makine/şantiye değiştiyse fiyat da onunkine döner; değişmediyse kayıt anındaki fiyat korunur.
+            var billing = machine is null || machine.Id != log.MachineId || request.SiteId != log.SiteId
+                ? BillingTermsFactory.Create(machine, site, request.TripCount) : null;
+            log.UpdateByDriver(driverId, request.ToDetails(), billing);
+            var company = await _companyRepository.GetByIdAsync(log.CompanyId, cancellationToken) ?? throw new NotFoundException(nameof(Company), log.CompanyId);
+            await _fuelPrices.ApplyAsync(log, company.FuelPriceProvinceCode, cancellationToken);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
     }

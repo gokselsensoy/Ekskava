@@ -13,7 +13,8 @@ namespace Domain.Services
         /// <summary>4857 sayılı İş Kanunu'na göre aylık maaştan saatlik ücrete geçişte kullanılan saat (30 gün x 7,5 saat).</summary>
         public const decimal MonthlyHourDivisor = 225m;
 
-        public static WorkPayResult Calculate(decimal workedHours, PaySnapshot pay)
+        /// <param name="worked">Saat girilmese de (sefer/m³/kg ile çalışan kamyon) o gün çalışılmış sayılır; yevmiye ödenir.</param>
+        public static WorkPayResult Calculate(decimal workedHours, PaySnapshot pay, bool worked = false)
         {
             var regular = Math.Min(workedHours, pay.StandardDailyHours);
             var overtime = Math.Max(0, workedHours - pay.StandardDailyHours);
@@ -22,7 +23,7 @@ namespace Domain.Services
             {
                 PayType.Hourly => regular * pay.Rate
                                   + overtime * (pay.OvertimeHourlyRate ?? pay.Rate * pay.OvertimeMultiplier),
-                PayType.Daily => (workedHours > 0 ? pay.Rate : 0)
+                PayType.Daily => (worked || workedHours > 0 ? pay.Rate : 0)
                                   + overtime * (pay.OvertimeHourlyRate ?? pay.Rate / pay.StandardDailyHours * pay.OvertimeMultiplier),
                 // Aylık maaşın kendisi dönem raporunda eklenir; burada sadece fazla mesai.
                 PayType.Monthly => overtime * (pay.OvertimeHourlyRate ?? pay.Rate / MonthlyHourDivisor * pay.OvertimeMultiplier),

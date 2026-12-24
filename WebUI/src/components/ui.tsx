@@ -1,11 +1,11 @@
-import { useEffect, useId, type ButtonHTMLAttributes, type ChangeEvent, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react'
-import { ChevronLeft, ChevronRight, Loader2, X } from 'lucide-react'
+import { useCallback, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ChangeEvent, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react'
+import { AlertTriangle, ChevronLeft, ChevronRight, Loader2, X } from 'lucide-react'
 import { presetLabels, presetRange, type Range, type RangePreset } from '../lib/format'
 import { cx } from '../lib/cx'
-import { DateInput, FieldLabelContext, RangeButton } from './pickers'
+import { DateInput, DirtyContext, FieldLabelContext, RangeButton } from './pickers'
 
 export { cx }
-export { Select } from './pickers'
+export { DirtyContext, Select } from './pickers'
 
 /* ---------- Butonlar ---------- */
 type BtnVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'success'
@@ -122,30 +122,51 @@ export function ErrorBox({ error }: { error: unknown }) {
   return <div className="rounded-[10px] bg-red-100 p-4 text-sm text-red-600">{(error as Error)?.message ?? 'Bir hata oluştu.'}</div>
 }
 
+/** Açık pop-up'lar; Escape yalnızca en üsttekini kapatır. */
+const sheetStack: string[] = []
+
 /**
  * Pop-up: mobilde alttan açılan sayfa, masaüstünde ortalanmış pencere.
  * Başlık + açıklama üstte, içerik ortada kayar, butonlar altta sabit ve kenarlardan boşluklu.
  * footer verilirse soluna otomatik "Vazgeç" eklenir (noCancel ile kapatılır).
+ * İçinde bir alan değiştirildiyse dışarı tıklama, Escape, X ve Vazgeç önce onay ister. Alanlar kendiliğinden
+ * izlenir; değer koddan değişiyorsa (ör. hızlı ekleme) `dirty` verilir.
  */
-export function Sheet({ open, onClose, title, description, children, footer, wide, noCancel, cancelText = 'Vazgeç' }: {
+export function Sheet({ open, onClose, title, description, children, footer, wide, noCancel, cancelText = 'Vazgeç', dirty }: {
   open: boolean; onClose: () => void; title: string; description?: ReactNode; children: ReactNode; footer?: ReactNode
-  wide?: boolean; noCancel?: boolean; cancelText?: string
+  wide?: boolean; noCancel?: boolean; cancelText?: string; dirty?: boolean
 }) {
   const titleId = useId()
+  const dialog = useRef<HTMLDivElement>(null)
+  const pressedOutside = useRef(false)
+  const [touched, setTouched] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const markDirty = useCallback(() => setTouched(true), [])
+  const requestClose = () => { if (touched || dirty) setAsking(true); else onClose() }
+
+  const onEscape = useRef(() => {})
+  useEffect(() => { onEscape.current = () => { if (asking) setAsking(false); else requestClose() } })
   useEffect(() => {
     if (!open) return
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    sheetStack.push(titleId)
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && sheetStack.at(-1) === titleId) onEscape.current() }
     window.addEventListener('keydown', onKey)
-    return () => { document.body.style.overflow = prev; window.removeEventListener('keydown', onKey) }
-  }, [open, onClose])
+    return () => {
+      document.body.style.overflow = prev
+      sheetStack.splice(sheetStack.lastIndexOf(titleId), 1)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [open, titleId])
   if (!open) return null
   return (
-    <div className="fixed inset-0 z-50 flex animate-[fade-in_.15s_ease-out] items-end justify-center bg-olive-950/50 backdrop-blur-[2px] sm:items-center sm:p-6" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-labelledby={titleId}
-        onClick={(e) => e.stopPropagation()}
-        className={cx('flex max-h-[94dvh] w-full animate-[sheet-up_.22s_ease-out] flex-col overflow-hidden rounded-t-[24px] bg-cream shadow-[0_30px_80px_rgba(22,30,14,0.35)] sm:max-h-[88dvh] sm:animate-[pop-in_.16s_ease-out] sm:rounded-[22px]', wide ? 'sm:max-w-3xl' : 'sm:max-w-lg')}>
+    <div className="fixed inset-0 z-50 flex animate-[fade-in_.15s_ease-out] items-end justify-center bg-olive-950/50 backdrop-blur-[2px] sm:items-center sm:p-6"
+      // Metin seçerken fareyi dışarıda bırakmak kapatma sayılmaz: basış da dışarıda olmalı.
+      onMouseDown={(e) => { pressedOutside.current = e.target === e.currentTarget }}
+      onClick={(e) => { e.stopPropagation(); if (e.target === e.currentTarget && pressedOutside.current) requestClose() }}>
+      <div role="dialog" aria-modal="true" aria-labelledby={titleId} ref={dialog}
+        className={cx('relative flex max-h-[94dvh] w-full animate-[sheet-up_.22s_ease-out] flex-col overflow-hidden rounded-t-[24px] bg-cream shadow-[0_30px_80px_rgba(22,30,14,0.35)] sm:max-h-[88dvh] sm:animate-[pop-in_.16s_ease-out] sm:rounded-[22px]', wide ? 'sm:max-w-3xl' : 'sm:max-w-lg')}>
         <div className="shrink-0 border-b border-stone-200 bg-white px-5 pb-4 pt-2.5 sm:pt-5">
           <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-stone-300 sm:hidden" />
           <div className="flex items-start gap-3">
@@ -153,15 +174,35 @@ export function Sheet({ open, onClose, title, description, children, footer, wid
               <h2 id={titleId} className="text-[19px] font-extrabold leading-tight">{title}</h2>
               {description && <p className="mt-1 text-[13px] leading-snug text-stone-500">{description}</p>}
             </div>
-            <button type="button" onClick={onClose} className="grid size-9 shrink-0 place-items-center rounded-full bg-cream text-stone-500 transition hover:bg-cream-deep hover:text-stone-900" aria-label="Kapat"><X className="size-[18px]" /></button>
+            <button type="button" onClick={requestClose} className="grid size-9 shrink-0 place-items-center rounded-full bg-cream text-stone-500 transition hover:bg-cream-deep hover:text-stone-900" aria-label="Kapat"><X className="size-[18px]" /></button>
           </div>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">{children}</div>
+        <DirtyContext.Provider value={markDirty}>
+          {/* Açılır listedeki arama kutusu gövdeye taşındığı için DOM'da bu pencerenin içinde değildir, sayılmaz. */}
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5" onInput={(e) => { if (dialog.current?.contains(e.target as Node)) markDirty() }}>{children}</div>
+        </DirtyContext.Provider>
         {footer && (
           <div className="shrink-0 border-t border-stone-200 bg-white px-5 pt-4" style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}>
             <div className="flex items-center gap-2.5 [&_button]:h-12">
-              {!noCancel && <Button variant="secondary" type="button" className="shrink-0 px-6" onClick={onClose}>{cancelText}</Button>}
+              {!noCancel && <Button variant="secondary" type="button" className="shrink-0 px-6" onClick={requestClose}>{cancelText}</Button>}
               <div className="min-w-0 flex-1">{footer}</div>
+            </div>
+          </div>
+        )}
+        {asking && (
+          <div role="alertdialog" aria-modal="true" aria-label="İşlem bitmeden çıkmak istiyor musunuz?" className="absolute inset-0 z-10 grid animate-[fade-in_.12s_ease-out] place-items-center bg-olive-950/45 p-5">
+            <div className="w-full max-w-sm rounded-[18px] bg-white p-5 shadow-xl">
+              <div className="flex items-start gap-3">
+                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-amber-100 text-amber-700"><AlertTriangle className="size-5" /></span>
+                <div>
+                  <div className="font-bold">İşlem bitmeden çıkmak istiyor musunuz?</div>
+                  <p className="mt-1 text-sm text-stone-600">Yazdıklarınız kaydedilmedi, çıkarsanız silinir.</p>
+                </div>
+              </div>
+              <div className="mt-5 flex gap-2.5">
+                <Button type="button" variant="secondary" className="flex-1" onClick={onClose}>Çık</Button>
+                <Button type="button" className="flex-1" autoFocus onClick={() => setAsking(false)}>Devam et</Button>
+              </div>
             </div>
           </div>
         )}

@@ -14,6 +14,9 @@ import { cx } from '../lib/cx'
 /** Field bileşeni etiketini buradan paylaşır; seçiciler bunu başlık ve erişilebilir ad olarak kullanır. */
 export const FieldLabelContext = createContext<string | undefined>(undefined)
 
+/** Pop-up içindeki seçiciler "form değişti" bilgisini buradan bildirir (kapatırken uyarı için). */
+export const DirtyContext = createContext<(() => void) | undefined>(undefined)
+
 /** Eski <select>/<input> onChange imzasıyla uyumlu sahte olay. */
 const fakeEvent = <T,>(value: string) => ({ target: { value }, currentTarget: { value } }) as unknown as ChangeEvent<T>
 
@@ -116,6 +119,7 @@ export function Select({ options, placeholder, value = '', onChange, disabled, c
   options: Option[]; placeholder?: string; value?: string | number | readonly string[]; onChange?: (e: ChangeEvent<HTMLSelectElement>) => void
   disabled?: boolean; className?: string; size?: Size; label?: string; searchable?: boolean
 }) {
+  const markDirty = useContext(DirtyContext)
   const fieldLabel = useContext(FieldLabelContext)
   const title = (label ?? fieldLabel ?? placeholder ?? 'Seçin').replace(/\s*\*$/, '')
   const id = useId()
@@ -142,7 +146,7 @@ export function Select({ options, placeholder, value = '', onChange, disabled, c
   const close = useCallback(() => setOpen(false), [])
   const choose = (o: Option) => {
     setOpen(false)
-    if (o.value !== val) onChange?.(fakeEvent<HTMLSelectElement>(o.value))
+    if (o.value !== val) { markDirty?.(); onChange?.(fakeEvent<HTMLSelectElement>(o.value)) }
     trigger.current?.focus()
   }
   useEffect(() => { list.current?.querySelector<HTMLElement>(`[data-i="${active}"]`)?.scrollIntoView({ block: 'nearest' }) }, [active, open])
@@ -283,6 +287,7 @@ export function DateInput({ value = '', onChange, min, max, disabled, required, 
   value?: string; onChange?: (e: ChangeEvent<HTMLInputElement>) => void; min?: string; max?: string
   disabled?: boolean; required?: boolean; placeholder?: string; className?: string; size?: Size
 }) {
+  const markDirty = useContext(DirtyContext)
   const fieldLabel = useContext(FieldLabelContext)
   const title = (fieldLabel ?? 'Tarih').replace(/\s*\*$/, '')
   const clearable = !required && !(fieldLabel ?? '').trim().endsWith('*')
@@ -290,7 +295,7 @@ export function DateInput({ value = '', onChange, min, max, disabled, required, 
   const [open, setOpen] = useState(false)
   const [month, setMonth] = useState(() => fromIso(value || toIso(new Date())))
   const close = useCallback(() => setOpen(false), [])
-  const pick = (s: string) => { setOpen(false); if (s !== value) onChange?.(fakeEvent<HTMLInputElement>(s)); trigger.current?.focus() }
+  const pick = (s: string) => { setOpen(false); if (s !== value) { markDirty?.(); onChange?.(fakeEvent<HTMLInputElement>(s)) } trigger.current?.focus() }
   const today = toIso(new Date())
   const ok = (s: string) => (!min || s >= min) && (!max || s <= max)
   const quick = [{ l: 'Bugün', v: today }, { l: 'Dün', v: addDays(today, -1) }].filter((x) => ok(x.v))

@@ -1,9 +1,15 @@
 // Biçimlendirme, tarih aralıkları ve Türkçe etiketler.
 
 const tlFmt = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', maximumFractionDigits: 2 })
+const unitFmt = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', maximumFractionDigits: 4 })
 const numFmt = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 2 })
 
 export const tl = (v?: number | null) => (v === null || v === undefined ? '—' : tlFmt.format(v))
+/** Birim fiyat: kuruşun altı da gösterilir (ör. 0,125 ₺/kg). */
+export const unitPrice = (v?: number | null) => (v === null || v === undefined ? '—' : unitFmt.format(v))
+/** İşin hesaplandığı miktar: saat, sefer, m³ veya kg. */
+export const workQuantity = (w: { billingUnit: 'Hour' | 'Trip' | 'CubicMeter' | 'Kilogram'; workedHours: number; tripCount?: number | null; volumeM3?: number | null; weightKg?: number | null }) =>
+  ({ Hour: w.workedHours, Trip: w.tripCount ?? 0, CubicMeter: w.volumeM3 ?? 0, Kilogram: w.weightKg ?? 0 })[w.billingUnit]
 export const num = (v?: number | null, suffix = '') => (v === null || v === undefined ? '—' : numFmt.format(v) + suffix)
 export const hours = (v?: number | null) => num(v, ' sa')
 
@@ -76,6 +82,9 @@ export const L = {
   ownership: { Owned: 'Öz mal', Rented: 'Kiralık' } as Dict,
   meterType: { HourMeter: 'Saatmetre (sa)', Odometer: 'Kilometre (km)' } as Dict,
   meterUnit: { HourMeter: 'sa', Odometer: 'km' } as Dict,
+  billingUnit: { Hour: 'Saat', Trip: 'Sefer', CubicMeter: 'Metreküp (m³)', Kilogram: 'Kilogram (kg)' } as Dict,
+  billingShort: { Hour: 'sa', Trip: 'sefer', CubicMeter: 'm³', Kilogram: 'kg' } as Dict,
+  customerPaymentType: { Payment: 'Ödeme', Advance: 'Peşinat' } as Dict,
   siteStatus: { Active: 'Aktif', OnHold: 'Beklemede', Completed: 'Tamamlandı' } as Dict,
   status: { Pending: 'Onay bekliyor', Approved: 'Onaylandı' } as Dict,
   recordType: { WorkLog: 'Puantaj', FuelEntry: 'Yakıt', Expense: 'Masraf' } as Dict,

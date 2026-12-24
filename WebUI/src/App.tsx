@@ -6,6 +6,7 @@ import { LoginPage, RegisterPage } from './pages/AuthPages'
 import { ExpensesPage, FuelPage, WorkLogsPage } from './pages/RecordsPages'
 import { AccountPage, DriverHome } from './pages/driver/DriverPages'
 import { DashboardPage } from './pages/manager/DashboardPage'
+import { CustomerPaymentsPage } from './pages/manager/CustomerPaymentsPage'
 import { SettlementsPage } from './pages/manager/SettlementsPage'
 import { ReportsPage } from './pages/manager/ReportsPage'
 import { DriversPage, MachinesPage, SitesPage } from './pages/manager/MasterDataPages'
@@ -34,6 +35,7 @@ export default function App() {
             <Route path="fuel" element={<FuelPage />} />
             <Route path="expenses" element={<ExpensesPage />} />
             <Route path="payments" element={<PaymentsPage />} />
+            <Route path="customer-payments" element={<CustomerPaymentsPage />} />
             <Route path="settlements" element={<SettlementsPage />} />
             <Route path="reports" element={<ReportsPage />} />
             <Route path="alerts" element={<AlertsPage />} />

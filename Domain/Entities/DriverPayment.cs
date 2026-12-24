@@ -19,7 +19,29 @@ namespace Domain.Entities
         /// <summary>true: hesap kapatmanın kendi ürettiği ödeme; false: elle girilmiş avans/ödeme.</summary>
         public bool IsSettlementEntry { get; private set; }
 
+        private readonly List<WorkLogPayment> _allocations = new();
+        /// <summary>Bu ödemenin hangi puantajlara sayıldığı. Ayrılmayan kısım bir sonraki hesap kapatmadan düşülür.</summary>
+        public IReadOnlyCollection<WorkLogPayment> Allocations => _allocations;
+
         private DriverPayment() { }
+
+        public static bool CanAllocate(DriverPaymentType type) => type is DriverPaymentType.Advance or DriverPaymentType.Salary;
+
+        public void AllocateTo(Guid workLogId, decimal amount)
+        {
+            EnsureNotSettled();
+            if (!CanAllocate(Type)) throw new BusinessRuleException("Sadece avans ve maaş/hakediş ödemeleri puantaja bağlanabilir.");
+            if (_allocations.Any(a => a.WorkLogId == workLogId)) throw new BusinessRuleException("Aynı puantaj iki kez seçilemez.");
+            if (_allocations.Sum(a => a.Amount) + amount > Amount)
+                throw new BusinessRuleException("Puantajlara ayrılan toplam, ödeme tutarını aşamaz.");
+            _allocations.Add(WorkLogPayment.Create(CompanyId, Id, workLogId, amount));
+        }
+
+        public void ClearAllocations()
+        {
+            EnsureNotSettled();
+            _allocations.Clear();
+        }
 
         public static DriverPayment Create(Guid companyId, Guid driverId, DateOnly date, DriverPaymentType type, decimal amount, PaymentMethod method, string? description)
         {

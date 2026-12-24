@@ -59,8 +59,9 @@ namespace Application.Features.Alerts.EventHandlers
                     if (log is null) return;
                     machineId = log.MachineId;
                     recordLabel = $"{log.WorkDate:dd.MM.yyyy} puantajı";
-                    metricValues[AlertMetric.WorkLogHours] = log.WorkedHours;
-                    if (log.MeterDifference is { } diff) metricValues[AlertMetric.WorkLogMeterDifference] = Math.Abs(log.WorkedHours - diff);
+                    if (log.WorkedHours > 0) metricValues[AlertMetric.WorkLogHours] = log.WorkedHours;
+                    // Kamyonun sayacı km'dir; saatle karşılaştırılmaz.
+                    if (log.BillingUnit == BillingUnit.Hour && log.MeterDifference is { } diff) metricValues[AlertMetric.WorkLogMeterDifference] = Math.Abs(log.WorkedHours - diff);
                     if (log.TripCount is { } trips) metricValues[AlertMetric.WorkLogTripCount] = trips;
 
                     if (log.Pay.PayType == PayType.Undefined)

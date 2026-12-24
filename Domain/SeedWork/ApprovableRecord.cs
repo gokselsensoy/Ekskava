@@ -44,6 +44,9 @@ namespace Domain.SeedWork
 
         public void ClearSettlement() => SettlementId = null;
 
+        /// <summary>Kısmen de olsa ödemesi yapılmış kayıt silinemez.</summary>
+        public virtual void EnsureCanDelete() => EnsureNotSettled();
+
         public void EnsureNotSettled()
         {
             if (SettlementId.HasValue)

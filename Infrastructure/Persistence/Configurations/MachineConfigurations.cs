@@ -1,4 +1,5 @@
 using Domain.Entities;
+using Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -11,6 +12,8 @@ namespace Infrastructure.Persistence.Configurations
             builder.ToTable("Machines");
             builder.HasKey(x => x.Id);
             builder.Ignore(x => x.NextServiceAt);
+            builder.Property(x => x.BillingUnit).HasDefaultValue(BillingUnit.Hour).HasSentinel((BillingUnit)0);
+            builder.Property(x => x.DefaultHourlyBillingRate).HasPrecision(18, 4);
             builder.Property(x => x.Name).IsRequired().HasMaxLength(100);
             builder.Property(x => x.PlateNumber).HasMaxLength(20);
             builder.Property(x => x.Brand).HasMaxLength(100);

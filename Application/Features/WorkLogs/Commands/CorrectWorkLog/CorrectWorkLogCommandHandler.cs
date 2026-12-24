@@ -2,6 +2,8 @@ using Application.Abstractions.Services;
 using Application.Exceptions;
 using Application.Shared.Pay;
 using Application.Shared.Security;
+using Application.Features.FuelPrices;
+using Application.Features.WorkLogs.Services;
 using Domain.Entities;
 using Domain.Repositories;
 using Domain.SeedWork;
@@ -17,18 +19,20 @@ namespace Application.Features.WorkLogs.Commands.CorrectWorkLog
         private readonly IRepository<Machine> _machineRepository;
         private readonly IRepository<Site> _siteRepository;
         private readonly IRepository<Company> _companyRepository;
+        private readonly DieselPriceService _fuelPrices;
         private readonly ICurrentUserService _currentUser;
         private readonly IUnitOfWork _unitOfWork;
 
         public CorrectWorkLogCommandHandler(IWorkLogRepository workLogRepository, IDriverRepository driverRepository,
             IRepository<Machine> machineRepository, IRepository<Site> siteRepository, IRepository<Company> companyRepository,
-            ICurrentUserService currentUser, IUnitOfWork unitOfWork)
+            DieselPriceService fuelPrices, ICurrentUserService currentUser, IUnitOfWork unitOfWork)
         {
             _workLogRepository = workLogRepository;
             _driverRepository = driverRepository;
             _machineRepository = machineRepository;
             _siteRepository = siteRepository;
             _companyRepository = companyRepository;
+            _fuelPrices = fuelPrices;
             _currentUser = currentUser;
             _unitOfWork = unitOfWork;
         }
@@ -39,10 +43,12 @@ namespace Application.Features.WorkLogs.Commands.CorrectWorkLog
             var log = await _workLogRepository.GetByIdAsync(r.Id, cancellationToken) ?? throw new NotFoundException(nameof(WorkLog), r.Id);
             var driver = await _driverRepository.GetWithRatesAsync(r.DriverId, cancellationToken) ?? throw new NotFoundException(nameof(Driver), r.DriverId);
             driver.EnsureCanUseExternalMachine(r.ExternalMachine);
-            if (r.MachineId is { } mid && await _machineRepository.GetByIdAsync(mid, cancellationToken) is null)
-                throw new NotFoundException(nameof(Machine), mid);
-            if (r.SiteId is { } sid && await _siteRepository.GetByIdAsync(sid, cancellationToken) is null)
-                throw new NotFoundException(nameof(Site), sid);
+            Machine? machine = null;
+            if (r.MachineId is { } mid)
+                machine = await _machineRepository.GetByIdAsync(mid, cancellationToken) ?? throw new NotFoundException(nameof(Machine), mid);
+            Site? site = null;
+            if (r.SiteId is { } sid)
+                site = await _siteRepository.GetByIdAsync(sid, cancellationToken) ?? throw new NotFoundException(nameof(Site), sid);
 
             var company = await _companyRepository.GetByIdAsync(log.CompanyId, cancellationToken) ?? throw new NotFoundException(nameof(Company), log.CompanyId);
 
@@ -52,7 +58,12 @@ namespace Application.Features.WorkLogs.Commands.CorrectWorkLog
             else if (r.RecalculatePayFromRates || driver.Id != log.DriverId || r.WorkDate != log.WorkDate)
                 pay = PaySnapshotFactory.Create(driver.GetRateAt(r.WorkDate), company);
 
-            log.Correct(driver.Id, r.ToDetails(), pay, r.BillingHourlyRate, r.ClearBillingRate, r.Reason, payIsManual: r.OverridePay);
+            var billing = r.MachineId != log.MachineId || r.SiteId != log.SiteId
+                ? BillingTermsFactory.Create(machine, site, r.TripCount) : new BillingTerms(log.BillingUnit, log.BillingHourlyRate);
+            billing = new BillingTerms(r.BillingUnit ?? billing.Unit, r.ClearBillingRate ? null : r.BillingHourlyRate ?? billing.UnitPrice);
+
+            log.Correct(driver.Id, r.ToDetails(), pay, billing, r.Reason, payIsManual: r.OverridePay, dieselPrice: r.DieselPrice);
+            await _fuelPrices.ApplyAsync(log, company.FuelPriceProvinceCode, cancellationToken);
             if (r.Approve) log.Approve(_currentUser.UserId);
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);

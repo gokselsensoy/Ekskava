@@ -10,5 +10,6 @@ namespace Application.Features.Companies.DTOs
         public decimal OvertimeMultiplier { get; set; }
         public bool ShowEarningsToDrivers { get; set; }
         public int ServiceDueWarningHours { get; set; }
+        public int FuelPriceProvinceCode { get; set; }
     }
 }

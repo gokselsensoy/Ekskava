@@ -26,7 +26,7 @@ namespace Application.Features.Companies.Commands.UpdateCompanySettings
             var company = await _repository.GetByIdAsync(_currentUser.RequireCompanyId(), cancellationToken)
                           ?? throw new NotFoundException(nameof(CompanyEntity), _currentUser.CompanyId!);
             company.UpdateProfile(request.Name, request.TaxNumber, request.Address);
-            company.UpdateWorkSettings(request.StandardDailyHours, request.OvertimeMultiplier, request.ShowEarningsToDrivers, request.ServiceDueWarningHours);
+            company.UpdateWorkSettings(request.StandardDailyHours, request.OvertimeMultiplier, request.ShowEarningsToDrivers, request.ServiceDueWarningHours, request.FuelPriceProvinceCode);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
     }

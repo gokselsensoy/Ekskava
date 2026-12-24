@@ -142,6 +142,7 @@ function SettleSheet({ driverId, range, onClose }: { driverId: string; range: Ra
             {extra > 0 && <Line label="Ek ödeme" sub={f.reason || 'Sebebini aşağıya yazın'} amount={extra} />}
             {!d!.hasOpenItems && extra <= 0 && <p className="text-sm text-stone-500">Bu dönemde ödenmemiş kayıt yok.{d!.alreadyPaidAmount > 0 && ` Daha önce ${tl(d!.alreadyPaidAmount)} ödendi (${dateTr(d!.lastPaidDate)}).`}</p>}
             {(d!.hasOpenItems || extra > 0) && <Line label={total < 0 ? 'Fazla verilmiş avans' : 'Verilecek'} amount={Math.abs(total)} strong />}
+            {d!.directPaidAmount > 0 && <p className="mt-2 text-xs text-stone-500">Bu dönemin puantajlarına ayrıca {tl(d!.directPaidAmount)} ödenmiş; yukarıdaki tutardan zaten düşüldü.</p>}
             {d!.companyPaidCount > 0 && <p className="mt-2 text-xs text-stone-500">Şirketin ödediği {d!.companyPaidCount} yakıt/masraf ({tl(d!.companyPaidAmount)}) hesaba katılmadı; operatöre borç oluşturmaz.</p>}
           </FormSection>
 
@@ -192,7 +193,7 @@ function ItemsView({ items }: { items: SettlementItems }) {
             {items.workLogs.map((w) => (
               <tr key={w.id} className="tabular">
                 <td>{dateTr(w.date, false)} {w.isPending && pending}</td><td>{num(w.hours)}{w.overtimeHours > 0 && <span className="text-xs text-stone-500"> ({num(w.overtimeHours)} fm)</span>}</td>
-                <td>{w.payType === 'Undefined' ? 'Tanımsız' : `${tl(w.payRate)}${L.payUnit[w.payType]}`}</td><td className="font-semibold">{tl(w.amount)}</td><td>{w.machineName ?? '—'}</td><td>{w.siteName ?? '—'}</td>
+                <td>{w.payType === 'Undefined' ? 'Tanımsız' : `${tl(w.payRate)}${L.payUnit[w.payType]}`}</td><td className="font-semibold">{tl(w.amount)}{w.alreadyPaid > 0 && <div className="text-xs font-normal text-stone-500">{tl(w.alreadyPaid)} önceden ödendi</div>}</td><td>{w.machineName ?? '—'}</td><td>{w.siteName ?? '—'}</td>
               </tr>
             ))}
           </Table>

@@ -14,7 +14,9 @@ namespace Application.Features.Settlements.DTOs
         public decimal OvertimeHours { get; set; }
         public string PayType { get; set; } = default!;
         public decimal PayRate { get; set; }
+        /// <summary>Kalan (daha önce bu puantaja yapılan kısmi ödemeler düşülmüş).</summary>
         public decimal Amount { get; set; }
+        public decimal AlreadyPaid { get; set; }
         public bool IsPending { get; set; }
     }
 
@@ -96,6 +98,8 @@ namespace Application.Features.Settlements.DTOs
         /// <summary>Bu dönemle kesişen, daha önce yapılmış hesap kapatmalar.</summary>
         public decimal AlreadyPaidAmount { get; set; }
         public DateOnly? LastPaidDate { get; set; }
+        /// <summary>Dönemin puantajlarına tek tek yapılmış ödemeler (tutara dahil değildir, zaten düşülmüştür).</summary>
+        public decimal DirectPaidAmount { get; set; }
 
         public SettlementItems Items { get; set; } = new();
     }
@@ -165,5 +169,6 @@ namespace Application.Features.Settlements.DTOs
         public SettlementItems Open { get; set; } = new();
         public List<SettlementDto> Settlements { get; set; } = new();
         public List<CompanyPaidRow> CompanyPaid { get; set; } = new();
+        public List<CompanyPaidRow> DirectPaid { get; set; } = new();
     }
 }

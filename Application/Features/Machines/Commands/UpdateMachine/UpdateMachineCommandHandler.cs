@@ -27,7 +27,7 @@ namespace Application.Features.Machines.Commands.UpdateMachine
             machine.Rename(r.Name, r.Type);
             machine.UpdateDetails(r.PlateNumber, r.Brand, r.Model, r.Year, r.SerialNumber, r.InspectionExpiryDate, r.InsuranceExpiryDate, r.Notes);
             machine.SetOwnership(r.Ownership, r.RentalSupplier, r.RentalCostPerHour);
-            machine.SetBillingRate(r.DefaultHourlyBillingRate);
+            machine.SetBilling(r.BillingUnit, r.DefaultHourlyBillingRate);
             machine.ConfigureService(r.ServiceInterval, r.LastServiceMeterReading);
             machine.SetMeterReading(r.CurrentMeterReading);
             machine.IsActive = r.IsActive;

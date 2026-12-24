@@ -5,28 +5,29 @@ import { AlertTriangle, Banknote, Check, CheckCheck, Pencil, Plus, Trash2 } from
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useAction, useLookups } from '../lib/hooks'
-import { dateTr, hours, L, label, num, presetRange, timeShort, tl, weekdayTr, type Range } from '../lib/format'
-import type { Expense, ExpenseSummary, FuelEntry, FuelSummary, PagedWithSummary, RecordType, WorkLog, WorkLogSummary } from '../lib/types'
+import { dateTr, hours, L, label, num, presetRange, timeShort, tl, unitPrice, weekdayTr, workQuantity, type Range } from '../lib/format'
+import type { Expense, ExpenseSummary, FuelEntry, FuelSummary, PagedWithSummary, RecordType, WorkLog, WorkLogPayment, WorkLogSummary } from '../lib/types'
 import { Badge, Button, Card, confirmAction, cx, Empty, ErrorBox, PageHeader, Pager, RangePicker, Select, Sheet, Spinner, Stat } from '../components/ui'
 import { ExpenseForm, FuelForm, WorkLogForm, type FormMode } from '../components/RecordForms'
+import { PaymentForm } from '../components/PaymentForm'
 import { DetailRow, RevisionHistory } from '../components/RecordDetail'
 
 /* ---------- ortak filtre durumu ---------- */
-interface Filters extends Range { driverId: string; machineId: string; siteId: string; status: string; paid: string; onlyCorrected: boolean; onlyWithOpenAlerts: boolean }
+interface Filters extends Range { driverId: string; machineId: string; siteId: string; status: string; paid: string; paymentMethod: string; onlyCorrected: boolean; onlyWithOpenAlerts: boolean }
 
 function useFilters() {
   const [sp] = useSearchParams()
   const [f, setF] = useState<Filters>(() => ({
     ...presetRange('month'),
     driverId: sp.get('driverId') ?? '', machineId: sp.get('machineId') ?? '', siteId: sp.get('siteId') ?? '',
-    status: sp.get('status') ?? '', paid: sp.get('paid') ?? '', onlyCorrected: false, onlyWithOpenAlerts: sp.get('alerts') === '1',
+    status: sp.get('status') ?? '', paid: sp.get('paid') ?? '', paymentMethod: '', onlyCorrected: false, onlyWithOpenAlerts: sp.get('alerts') === '1',
   }))
   const [page, setPage] = useState(1)
   const update = (p: Partial<Filters>) => { setF((s) => ({ ...s, ...p })); setPage(1) }
   return { f, update, page, setPage }
 }
 
-function FilterBar({ f, update, showAlertsToggle = true, unpaidLabel = 'Operatöre ödenecek' }: { f: Filters; update: (p: Partial<Filters>) => void; showAlertsToggle?: boolean; unpaidLabel?: string }) {
+function FilterBar({ f, update, showAlertsToggle = true, showMethod, unpaidLabel = 'Operatöre ödenecek' }: { f: Filters; update: (p: Partial<Filters>) => void; showAlertsToggle?: boolean; showMethod?: boolean; unpaidLabel?: string }) {
   const { isManager } = useAuth()
   const { data: lk } = useLookups()
   return (
@@ -47,6 +48,10 @@ function FilterBar({ f, update, showAlertsToggle = true, unpaidLabel = 'Operatö
           <Select size="sm" className="sm:w-auto sm:min-w-44" value={f.paid} onChange={(e) => update({ paid: e.target.value })} placeholder="Ödendi / ödenmedi"
             options={[{ value: 'false', label: unpaidLabel }, { value: 'true', label: 'Operatöre ödendi' }]} />
         )}
+        {showMethod && (
+          <Select size="sm" className="sm:w-auto sm:min-w-44" value={f.paymentMethod} onChange={(e) => update({ paymentMethod: e.target.value })} placeholder="Kim ödedi: hepsi"
+            options={Object.entries(L.paymentMethod).map(([value, text]) => ({ value, label: text }))} />
+        )}
         {showAlertsToggle && isManager && (
           <>
             <Chip active={f.onlyWithOpenAlerts} onClick={() => update({ onlyWithOpenAlerts: !f.onlyWithOpenAlerts })}>Uyarılı</Chip>
@@ -61,11 +66,11 @@ const Chip = ({ active, onClick, children }: { active: boolean; onClick: () => v
   <button onClick={onClick} className={cx('h-10 rounded-xl px-3.5 text-[13.5px] font-semibold ring-1', active ? 'bg-olive-800 font-semibold text-cream ring-olive-800' : 'bg-white ring-stone-300')}>{children}</button>
 )
 
-export function StatusBadges({ status, isCorrected, alerts, isPaid }: { status: string; isCorrected: boolean; alerts: number; isPaid?: boolean | null }) {
+export function StatusBadges({ status, isCorrected, alerts, isPaid, partial }: { status: string; isCorrected: boolean; alerts: number; isPaid?: boolean | null; partial?: boolean }) {
   return (
     <div className="flex flex-wrap gap-1">
       <Badge tone={status === 'Approved' ? 'green' : 'amber'}>{status === 'Approved' ? <Check className="size-3" /> : null}{label(L.status, status)}</Badge>
-      {isPaid != null && <Badge tone={isPaid ? 'green' : 'gray'}>{isPaid ? <><Banknote className="size-3" />Ödendi</> : 'Ödenmedi'}</Badge>}
+      {isPaid != null && <Badge tone={isPaid ? 'green' : partial ? 'amber' : 'gray'}>{isPaid ? <><Banknote className="size-3" />Ödendi</> : partial ? 'Kısmen ödendi' : 'Ödenmedi'}</Badge>}
       {isCorrected && <Badge tone="blue">Düzeltildi</Badge>}
       {alerts > 0 && <Badge tone="red"><AlertTriangle className="size-3" />{alerts}</Badge>}
     </div>
@@ -102,20 +107,21 @@ function SelectBox({ checked, onChange }: { checked: boolean; onChange: () => vo
 }
 
 /** Detay penceresinin alt butonları */
-function DetailActions({ type, status, isPaid, onEdit, onClose, id }: { type: RecordType; status: string; isPaid?: boolean | null; onEdit: (m: FormMode) => void; onClose: () => void; id: string }) {
+function DetailActions({ type, status, isPaid, isSettled = true, partial, onPay, onEdit, onClose, id }: { type: RecordType; status: string; isPaid?: boolean | null; isSettled?: boolean; partial?: boolean; onPay?: () => void; onEdit: (m: FormMode) => void; onClose: () => void; id: string }) {
   const { isManager } = useAuth()
   const inv = ['worklogs', 'fuel', 'expenses', 'dashboard', 'driver-dashboard', 'reports', 'alerts']
   const approve = useAction((approve: boolean) => api.post('/records/approve', { recordType: type, ids: [id], approve }), { success: 'Güncellendi', invalidate: inv, onSuccess: onClose })
   const del = useAction(() => api.del(`/records/${type}/${id}`), { success: 'Silindi', invalidate: inv, onSuccess: onClose })
   const canDriverEdit = !isManager && status === 'Pending'
-  if (isPaid) return <p className="text-[13px] text-stone-500">Ödemesi yapılmış kayıt değiştirilemez.{isManager && ' Düzeltmek için önce Hesap kapatma → Yapılan ödemeler bölümünden ödemeyi geri alın.'}</p>
+  if (isPaid && (isSettled || !isManager)) return <p className="text-[13px] text-stone-500">Ödemesi yapılmış kayıt değiştirilemez.{isManager && ' Düzeltmek için önce Hesap kapatma → Yapılan ödemeler bölümünden ödemeyi geri alın.'}</p>
   return (
     <div className="flex flex-wrap gap-2">
+      {onPay && <Button className="w-full" onClick={onPay}><Banknote className="size-4" /> Operatöre öde</Button>}
       {isManager && <Button className="flex-1" variant="secondary" onClick={() => onEdit('correct')}><Pencil className="size-4" /> Düzelt</Button>}
       {isManager && status === 'Pending' && <Button className="flex-1" variant="success" loading={approve.isPending} onClick={() => approve.mutate(true)}><Check className="size-4" /> Onayla</Button>}
-      {isManager && status === 'Approved' && <Button className="flex-1" variant="ghost" loading={approve.isPending} onClick={() => approve.mutate(false)}>Onayı kaldır</Button>}
+      {isManager && status === 'Approved' && !partial && <Button className="flex-1" variant="ghost" loading={approve.isPending} onClick={() => approve.mutate(false)}>Onayı kaldır</Button>}
       {canDriverEdit && <Button className="flex-1" variant="secondary" onClick={() => onEdit('edit')}><Pencil className="size-4" /> Düzenle</Button>}
-      {(isManager || canDriverEdit) && (
+      {(isManager || canDriverEdit) && !partial && (
         <Button variant="ghost" className="text-red-600" loading={del.isPending} onClick={() => confirmAction('Kayıt silinsin mi?') && del.mutate(undefined)}><Trash2 className="size-4" /></Button>
       )}
     </div>
@@ -123,12 +129,27 @@ function DetailActions({ type, status, isPaid, onEdit, onClose, id }: { type: Re
 }
 
 /* ====================== PUANTAJ ====================== */
+/** Puantaja yapılan ödemelerin listesi. */
+function WorkLogPayments({ id }: { id: string }) {
+  const { data } = useQuery({ queryKey: ['worklog-payments', id], queryFn: () => api.get<WorkLogPayment[]>(`/worklogs/${id}/payments`) })
+  if (!data?.length) return null
+  return (
+    <div className="mt-4">
+      <div className="mb-2 flex items-center gap-1 text-sm font-semibold text-stone-700"><Banknote className="size-4" /> Operatöre yapılan ödemeler</div>
+      <div className="rounded-[14px] bg-white px-3 ring-1 ring-stone-200">
+        {data.map((p, i) => <DetailRow key={i} label={`${dateTr(p.date)} · ${p.settlementId ? 'Hesap kapatma' : label(L.driverPaymentType, p.type)} · ${label(L.paymentMethod, p.method)}`} value={tl(p.amount)} />)}
+      </div>
+    </div>
+  )
+}
+
 export function WorkLogsPage({ title = 'Puantaj' }: { title?: string }) {
   const { isManager, user } = useAuth()
   const { f, update, page, setPage } = useFilters()
   const selection = useSelection()
   const [detail, setDetail] = useState<WorkLog | null>(null)
   const [form, setForm] = useState<{ mode: FormMode; record?: WorkLog } | null>(null)
+  const [paying, setPaying] = useState<WorkLog | null>(null)
   const showMoney = isManager || user?.showEarningsToDrivers
 
   const q = useQuery({
@@ -151,7 +172,7 @@ export function WorkLogsPage({ title = 'Puantaj' }: { title?: string }) {
         <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
           <Stat label="Toplam saat" value={num(s.totalHours)} sub={`${s.dayCount} gün · ${s.count} kayıt`} />
           <Stat label="Fazla mesai" value={num(s.overtimeHours)} />
-          <Stat label="Sefer" value={num(s.trips)} sub={s.volumeM3 ? `${num(s.volumeM3)} m³` : undefined} />
+          <Stat label="Sefer" value={num(s.trips)} sub={[s.volumeM3 ? `${num(s.volumeM3)} m³` : null, s.weightKg ? `${num(s.weightKg)} kg` : null].filter(Boolean).join(' · ') || undefined} />
           {showMoney && <Stat label="Operatör ücreti" value={tl(s.driverCost)} sub={s.unpaidCost ? `${tl(s.unpaidCost)} ödenmedi` : s.driverCost ? 'tamamı ödendi' : undefined} />}
           {isManager && <Stat label="Fatura (müşteri)" value={tl(s.billingAmount)} />}
           <Stat label="Onay bekleyen" value={s.pendingCount} tone={s.pendingCount ? 'warn' : 'default'} onClick={() => update({ status: 'Pending' })} />
@@ -176,15 +197,23 @@ export function WorkLogsPage({ title = 'Puantaj' }: { title?: string }) {
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-2">
                     <div className="truncate font-semibold">{isManager ? w.driverName : w.machineName ?? '—'}</div>
-                    <div className="tabular text-lg font-bold">{num(w.workedHours)} <span className="text-sm font-normal text-stone-500">sa</span></div>
+                    <div className="tabular text-lg font-bold">{num(workQuantity(w))} <span className="text-sm font-normal text-stone-500">{L.billingShort[w.billingUnit]}</span></div>
                   </div>
                   <div className="truncate text-sm text-stone-600">
-                    {[isManager ? w.machineName : null, w.siteName, w.tripCount ? `${w.tripCount} sefer` : null, w.startTime ? `${timeShort(w.startTime)}–${timeShort(w.endTime)}` : null].filter(Boolean).join(' · ')}
+                    {[isManager ? w.machineName : null, w.siteName, w.billingUnit !== 'Hour' && w.workedHours ? hours(w.workedHours) : null, w.billingUnit !== 'Trip' && w.tripCount ? `${w.tripCount} sefer` : null, w.startTime ? `${timeShort(w.startTime)}–${timeShort(w.endTime)}` : null].filter(Boolean).join(' · ')}
                   </div>
                   <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
-                    <StatusBadges status={w.status} isCorrected={w.isCorrected} alerts={w.openAlertCount} isPaid={w.isPaid} />
-                    {showMoney && w.driverCost != null && <span className="tabular text-sm text-stone-600">{tl(w.driverCost)}</span>}
+                    <StatusBadges status={w.status} isCorrected={w.isCorrected} alerts={w.openAlertCount} isPaid={w.isPaid} partial={!!w.paidAmount} />
+                    {showMoney && w.driverCost != null && <span className="tabular text-sm text-stone-600">{isManager && 'Operatör: '}{tl(w.driverCost)}</span>}
                   </div>
+                  {isManager && (
+                    <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-3 rounded-[10px] bg-cream px-2.5 py-1.5 text-[13px]">
+                      <span className="min-w-0 truncate text-stone-600">{w.customerName ?? 'Müşteri yok'}</span>
+                      <span className="tabular">{w.billingHourlyRate != null
+                        ? <><span className="text-stone-500">{num(workQuantity(w))} {L.billingShort[w.billingUnit]} × {unitPrice(w.billingHourlyRate)} = </span><b>{tl(w.billingAmount)}</b></>
+                        : <span className="text-amber-700">Müşteri fiyatı girilmemiş</span>}</span>
+                    </div>
+                  )}
                 </div>
               </div>
             </Card>
@@ -196,13 +225,15 @@ export function WorkLogsPage({ title = 'Puantaj' }: { title?: string }) {
 
       {detail && (
         <Sheet open onClose={() => setDetail(null)} title={`${detail.driverName} · ${dateTr(detail.workDate)}`} noCancel
-          footer={<DetailActions type="WorkLog" id={detail.id} status={detail.status} isPaid={detail.isPaid} onClose={() => setDetail(null)} onEdit={(mode) => { setForm({ mode, record: detail }); setDetail(null) }} />}>
-          <StatusBadges status={detail.status} isCorrected={detail.isCorrected} alerts={detail.openAlertCount} isPaid={detail.isPaid} />
+          footer={<DetailActions type="WorkLog" id={detail.id} status={detail.status} isPaid={detail.isPaid} isSettled={detail.isSettled} partial={!!detail.paidAmount}
+            onPay={isManager && detail.remainingAmount ? () => { setPaying(detail); setDetail(null) } : undefined} onClose={() => setDetail(null)} onEdit={(mode) => { setForm({ mode, record: detail }); setDetail(null) }} />}>
+          <StatusBadges status={detail.status} isCorrected={detail.isCorrected} alerts={detail.openAlertCount} isPaid={detail.isPaid} partial={!!detail.paidAmount} />
           <div className="mt-3 rounded-[14px] bg-white px-3 ring-1 ring-stone-200">
             <DetailRow label="Makine" value={detail.machineName ?? '—'} />
+            {detail.customerName && <DetailRow label="Müşteri" value={detail.customerName} />}
             <DetailRow label="Şantiye" value={detail.siteName ?? '—'} />
             {detail.startTime && <DetailRow label="Saat aralığı" value={`${timeShort(detail.startTime)} – ${timeShort(detail.endTime)} (mola ${detail.breakMinutes} dk)`} />}
-            <DetailRow label="Çalışma" value={hours(detail.workedHours)} />
+            {(detail.billingUnit === 'Hour' || detail.workedHours > 0) && <DetailRow label="Çalışma" value={hours(detail.workedHours)} />}
             {detail.reportedWorkedHours !== detail.workedHours && <DetailRow label="İlk bildirilen" value={<span className="text-red-600 line-through">{hours(detail.reportedWorkedHours)}</span>} />}
             {detail.overtimeHours > 0 && <DetailRow label="Fazla mesai" value={hours(detail.overtimeHours)} />}
             {(detail.meterStart != null || detail.meterEnd != null) && (
@@ -210,14 +241,20 @@ export function WorkLogsPage({ title = 'Puantaj' }: { title?: string }) {
             )}
             {detail.tripCount != null && <DetailRow label="Sefer" value={detail.tripCount} />}
             {detail.volumeM3 != null && <DetailRow label="Hacim" value={`${num(detail.volumeM3)} m³`} />}
+            {detail.weightKg != null && <DetailRow label="Yük" value={`${num(detail.weightKg)} kg`} />}
             {showMoney && <DetailRow label="Ücret tarifesi" value={detail.payRate != null ? `${tl(detail.payRate)} ${L.payUnit[detail.payType]}` : 'Tanımsız'} />}
             {showMoney && <DetailRow label="Operatör ücreti" value={tl(detail.driverCost)} />}
-            {isManager && <DetailRow label="Fatura" value={detail.billingAmount != null ? `${tl(detail.billingAmount)} (${tl(detail.billingHourlyRate)}/sa)` : '—'} />}
+            {isManager && !!detail.paidAmount && <DetailRow label="Operatöre ödenen" value={tl(detail.paidAmount)} />}
+            {isManager && !!detail.remainingAmount && <DetailRow label="Operatöre kalan" value={<span className="text-amber-700">{tl(detail.remainingAmount)}</span>} />}
+            {isManager && <DetailRow label="Müşteri faturası" value={detail.billingHourlyRate != null ? `${num(workQuantity(detail))} ${L.billingShort[detail.billingUnit]} × ${unitPrice(detail.billingHourlyRate)} = ${tl(detail.billingAmount)}` : 'Fiyat girilmemiş'} />}
+            {isManager && <DetailRow label="O günkü mazot" value={detail.dieselPrice != null ? `${tl(detail.dieselPrice)}/lt` : 'Henüz alınmadı'} />}
             {detail.notes && <DetailRow label="Not" value={detail.notes} />}
           </div>
+          {isManager && !!detail.paidAmount && <WorkLogPayments id={detail.id} />}
           <RevisionHistory type="WorkLog" id={detail.id} />
         </Sheet>
       )}
+      {paying && <PaymentForm defaultDriverId={paying.driverId} workLogId={paying.id} onClose={() => setPaying(null)} />}
       {form && <WorkLogForm open onClose={() => setForm(null)} mode={form.mode} record={form.record} />}
     </div>
   )
@@ -234,7 +271,7 @@ export function FuelPage({ title = 'Yakıt' }: { title?: string }) {
   const q = useQuery({
     queryKey: ['fuel', f, page],
     queryFn: () => api.get<PagedWithSummary<FuelEntry, FuelSummary>>('/fuelentries', {
-      startDate: f.from, endDate: f.to, driverId: f.driverId, machineId: f.machineId, siteId: f.siteId, status: f.status, paid: f.paid,
+      startDate: f.from, endDate: f.to, driverId: f.driverId, machineId: f.machineId, siteId: f.siteId, status: f.status, paid: f.paid, paymentMethod: f.paymentMethod,
       onlyCorrected: f.onlyCorrected, onlyWithOpenAlerts: f.onlyWithOpenAlerts, pageNumber: page, pageSize: 50,
     }),
     placeholderData: keepPreviousData,
@@ -245,11 +282,12 @@ export function FuelPage({ title = 'Yakıt' }: { title?: string }) {
   return (
     <div>
       <PageHeader title={title} subtitle={`${dateTr(f.from)} – ${dateTr(f.to)}`} actions={<Button onClick={() => setForm({ mode: 'create' })}><Plus className="size-4" /> Yakıt gir</Button>} />
-      <FilterBar f={f} update={update} />
+      <FilterBar f={f} update={update} showMethod />
       {s && (
-        <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-5">
+        <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
           <Stat label="Toplam litre" value={num(s.totalLiters)} sub={`${s.count} alım`} />
           <Stat label="Toplam tutar" value={tl(s.totalAmount)} />
+          <Stat label="Şirket ödedi" value={tl(s.totalAmount - s.paidByDriverAmount)} sub="kart, cari, nakit, havale" />
           <Stat label="Ort. litre fiyatı" value={tl(s.averageUnitPrice)} />
           <Stat label="Operatör cebinden" value={tl(s.paidByDriverAmount)} />
           <Stat label="Onay bekleyen" value={s.pendingCount} tone={s.pendingCount ? 'warn' : 'default'} onClick={() => update({ status: 'Pending' })} />
@@ -267,9 +305,9 @@ export function FuelPage({ title = 'Yakıt' }: { title?: string }) {
                     <div className="tabular font-bold">{tl(x.totalAmount)}</div>
                   </div>
                   <div className="truncate text-sm text-stone-600">
-                    {[dateTr(x.date), isManager ? x.driverName : null, `${num(x.liters)} lt × ${tl(x.unitPrice)}`, label(L.paymentMethod, x.paymentMethod)].filter(Boolean).join(' · ')}
+                    {[dateTr(x.date), isManager ? x.driverName : null, `${num(x.liters)} lt × ${tl(x.unitPrice)}`].filter(Boolean).join(' · ')}
                   </div>
-                  <div className="mt-1"><StatusBadges status={x.status} isCorrected={x.isCorrected} alerts={x.openAlertCount} isPaid={x.isPaid} /></div>
+                  <div className="mt-1 flex flex-wrap gap-1"><Badge tone={x.paymentMethod === 'PaidByDriver' ? 'amber' : 'blue'}>{label(L.paymentMethod, x.paymentMethod)}</Badge><StatusBadges status={x.status} isCorrected={x.isCorrected} alerts={x.openAlertCount} isPaid={x.isPaid} /></div>
                 </div>
               </div>
             </Card>

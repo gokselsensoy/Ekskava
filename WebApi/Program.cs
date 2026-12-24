@@ -1,6 +1,7 @@
 using Application.Abstractions.Services;
 using Application.DependencyInjection;
 using Application.Features.Alerts.Jobs;
+using Application.Features.FuelPrices;
 using Hangfire;
 using Hangfire.PostgreSql;
 using Infrastructure.DependencyInjection;
@@ -208,6 +209,13 @@ try
         "daily-checks",
         job => job.RunAsync(),
         "0 7 * * *",
+        new RecurringJobOptions { TimeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul") });
+
+    // Mazot fiyatı eksik kalan puantajları tamamla (gün içinde fiyat değişmiş ya da kaynağa ulaşılamamış olabilir).
+    app.Services.GetRequiredService<IRecurringJobManager>().AddOrUpdate<FuelPriceJob>(
+        "fuel-prices",
+        job => job.FillAsync(null),
+        "30 9,21 * * *",
         new RecurringJobOptions { TimeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul") });
 
     app.Run();

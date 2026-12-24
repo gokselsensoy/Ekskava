@@ -95,6 +95,9 @@ namespace Infrastructure.Persistence.Context
         public DbSet<FuelEntry> FuelEntries => Set<FuelEntry>();
         public DbSet<Expense> Expenses => Set<Expense>();
         public DbSet<DriverPayment> DriverPayments => Set<DriverPayment>();
+        public DbSet<WorkLogPayment> WorkLogPayments => Set<WorkLogPayment>();
+        public DbSet<CustomerPayment> CustomerPayments => Set<CustomerPayment>();
+        public DbSet<FuelPrice> FuelPrices => Set<FuelPrice>();
         public DbSet<DriverSettlement> DriverSettlements => Set<DriverSettlement>();
         public DbSet<MaintenanceRecord> MaintenanceRecords => Set<MaintenanceRecord>();
         public DbSet<AlertRule> AlertRules => Set<AlertRule>();

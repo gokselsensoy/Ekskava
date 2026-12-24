@@ -63,7 +63,29 @@ async function request<T>(method: string, path: string, body?: unknown, params?:
   return data as T
 }
 
+/** Raporu indirir (dosya adı sunucudan gelir). */
+async function download(path: string, params?: Params) {
+  let res: Response
+  try {
+    res = await fetch(`/api${path}${qs(params)}`, { headers: { Authorization: `Bearer ${tokenStore.get() ?? ''}` } })
+  } catch {
+    throw new ApiError(0, 'Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin.')
+  }
+  if (res.status === 401) { onUnauthorized?.(); throw new ApiError(401, 'Oturumunuzun süresi doldu, tekrar giriş yapın.') }
+  if (!res.ok) throw new ApiError(res.status, ((await res.json().catch(() => null)) as { detail?: string } | null)?.detail ?? 'Dosya hazırlanamadı.')
+  const name = /filename="?([^";]+)"?/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'rapor.xlsx'
+  const url = URL.createObjectURL(await res.blob())
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+
 export const api = {
+  download,
   get: <T>(path: string, params?: Params) => request<T>('GET', path, undefined, params),
   post: <T = unknown>(path: string, body?: unknown) => request<T>('POST', path, body ?? {}),
   put: <T = unknown>(path: string, body?: unknown) => request<T>('PUT', path, body ?? {}),

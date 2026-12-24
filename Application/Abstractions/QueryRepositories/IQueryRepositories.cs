@@ -1,6 +1,8 @@
 using Application.Features.AlertRules.DTOs;
 using Application.Features.Alerts.DTOs;
 using Application.Features.Alerts.Queries.GetAlerts;
+using Application.Features.CustomerPayments.DTOs;
+using Application.Features.CustomerPayments.Queries.GetCustomerPayments;
 using Application.Features.Customers.DTOs;
 using Application.Features.Customers.Queries.GetCustomers;
 using Application.Features.Dashboard.DTOs;
@@ -67,6 +69,7 @@ namespace Application.Abstractions.QueryRepositories
     public interface IWorkLogQueryRepository
     {
         Task<PagedResultWithSummary<WorkLogDto, WorkLogSummaryDto>> GetWorkLogsAsync(GetWorkLogsQuery query, CancellationToken cancellationToken = default);
+        Task<List<WorkLogPaymentDto>> GetPaymentsAsync(Guid workLogId, CancellationToken cancellationToken = default);
         Task<WorkLogDto?> GetWorkLogByIdAsync(Guid id, CancellationToken cancellationToken = default);
     }
 
@@ -83,6 +86,12 @@ namespace Application.Abstractions.QueryRepositories
     public interface IDriverPaymentQueryRepository
     {
         Task<PagedResultWithSummary<DriverPaymentDto, DriverPaymentSummaryDto>> GetPaymentsAsync(GetDriverPaymentsQuery query, CancellationToken cancellationToken = default);
+        Task<List<PayableWorkLogDto>> GetPayableWorkLogsAsync(Guid driverId, Guid? paymentId, CancellationToken cancellationToken = default);
+    }
+
+    public interface ICustomerPaymentQueryRepository
+    {
+        Task<PagedResultWithSummary<CustomerPaymentDto, CustomerPaymentSummaryDto>> GetPaymentsAsync(GetCustomerPaymentsQuery query, CancellationToken cancellationToken = default);
     }
 
     public interface IRecordRevisionQueryRepository
@@ -107,11 +116,20 @@ namespace Application.Abstractions.QueryRepositories
         Task<List<DriverMoneyRow>> GetDriverMoneyAsync(DateOnly? from, DateOnly to, Guid? driverId, CancellationToken cancellationToken = default);
         Task<List<DriverStatementLineDto>> GetDriverStatementLinesAsync(Guid driverId, DateOnly from, DateOnly to, CancellationToken cancellationToken = default);
         Task<List<ReimbursementLineDto>> GetReimbursementLinesAsync(Guid driverId, DateOnly from, DateOnly to, CancellationToken cancellationToken = default);
-        Task<List<DriverPaymentDto>> GetPaymentLinesAsync(Guid driverId, DateOnly from, DateOnly to, CancellationToken cancellationToken = default);
+        Task<List<DriverPaymentDto>> GetPaymentLinesAsync(Guid? driverId, DateOnly from, DateOnly to, CancellationToken cancellationToken = default);
         Task<List<MachineReportRow>> GetMachineRowsAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken = default);
         Task<List<SiteReportRow>> GetSiteRowsAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken = default);
-        Task<SiteStatementDto?> GetSiteStatementHeaderAsync(Guid siteId, CancellationToken cancellationToken = default);
-        Task<List<SiteStatementLineDto>> GetSiteStatementLinesAsync(Guid siteId, DateOnly from, DateOnly to, bool onlyApproved, CancellationToken cancellationToken = default);
+        Task<SiteStatementDto?> GetStatementHeaderAsync(Guid? customerId, Guid? siteId, CancellationToken cancellationToken = default);
+        /// <summary>Raporların ortak puantaj dökümü.</summary>
+        Task<List<WorkLineDto>> GetWorkLinesAsync(WorkLineFilter filter, CancellationToken cancellationToken = default);
+        /// <summary>Müşteri/şantiye bazında faturalanan iş toplamı (from null ise başlangıçtan itibaren).</summary>
+        Task<List<CustomerMoneyRow>> GetBillingTotalsAsync(DateOnly? from, DateOnly to, bool onlyApproved, CancellationToken cancellationToken = default);
+        Task<List<CustomerMoneyRow>> GetCustomerPaymentTotalsAsync(DateOnly? from, DateOnly to, CancellationToken cancellationToken = default);
+        Task<List<LookupItem>> GetCustomerNamesAsync(CancellationToken cancellationToken = default);
+        Task<List<CustomerPaymentDto>> GetCustomerPaymentLinesAsync(DateOnly from, DateOnly to, Guid? customerId, Guid? siteId, CancellationToken cancellationToken = default);
+        Task<List<FuelLineDto>> GetFuelLinesAsync(DateOnly from, DateOnly to, Guid? machineId, CancellationToken cancellationToken = default);
+        Task<List<ExpenseLineDto>> GetExpenseLinesAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken = default);
+        Task<List<MaintenanceLineDto>> GetMaintenanceLinesAsync(DateOnly from, DateOnly to, Guid? machineId, CancellationToken cancellationToken = default);
     }
 
     public interface ISettlementQueryRepository

@@ -47,6 +47,15 @@ namespace Domain.Enums
         Odometer = 2    // Kilometre (kamyonlar)
     }
 
+    /// <summary>Müşteriye hangi birimden fatura edilir? Kamyonlar saatle değil sefer, m³ veya kg ile hesaplanır.</summary>
+    public enum BillingUnit
+    {
+        Hour = 1,
+        Trip = 2,
+        CubicMeter = 3,
+        Kilogram = 4
+    }
+
     public enum SiteStatus
     {
         Active = 1,
@@ -105,6 +114,12 @@ namespace Domain.Enums
         Bonus = 3,          // Prim
         Deduction = 4,      // Kesinti (ceza, hasar vb.) - borcu azaltır
         Reimbursement = 5   // Operatörün cebinden yaptığı masrafın iadesi
+    }
+
+    public enum CustomerPaymentType
+    {
+        Payment = 1,        // Yapılan işin ödemesi
+        Advance = 2         // Peşinat: iş başlamadan / sürerken önden alınan para, hakedişten düşülür
     }
 
     public enum MaintenanceType

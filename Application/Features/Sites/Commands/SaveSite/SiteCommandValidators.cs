@@ -15,6 +15,9 @@ namespace Application.Features.Sites.Commands.SaveSite
         }
     }
 
-    public class CreateSiteCommandValidator : SiteInputValidator<CreateSiteCommand> { }
+    public class CreateSiteCommandValidator : SiteInputValidator<CreateSiteCommand>
+    {
+        public CreateSiteCommandValidator() => RuleFor(x => x.NewCustomerName).MaximumLength(200);
+    }
     public class UpdateSiteCommandValidator : SiteInputValidator<UpdateSiteCommand> { }
 }

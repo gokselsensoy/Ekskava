@@ -13,6 +13,8 @@ namespace Application.Features.Machines.DTOs
         public string Ownership { get; set; } = default!;
         public string? RentalSupplier { get; set; }
         public decimal? RentalCostPerHour { get; set; }
+        public string BillingUnit { get; set; } = default!;
+        /// <summary>Birim fiyat (BillingUnit başına).</summary>
         public decimal? DefaultHourlyBillingRate { get; set; }
         public string MeterType { get; set; } = default!;
         public decimal CurrentMeterReading { get; set; }
