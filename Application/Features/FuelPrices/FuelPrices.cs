@@ -92,9 +92,35 @@ namespace Application.Features.FuelPrices
                     }
                 }
                 await _unitOfWork.SaveChangesAsync(ct);
+                if (onlyDate is null) added += await RefreshLatestAsync(today, ct);
                 if (added > 0) _logger.LogInformation("Mazot fiyatı alınan gün: {Count}", added);
             }
             await _repository.FillWorkLogsAsync(ct);
+        }
+
+        /// <summary>
+        /// Dün ve bugünün fiyatını hazır tutar: puantaj girilirken fiyat hemen yazılır.
+        /// Zam/indirim kaynağa geç düştüyse kayıtlı fiyatı ve ondan yazılan puantajları düzeltir.
+        /// </summary>
+        private async Task<int> RefreshLatestAsync(DateOnly today, CancellationToken ct)
+        {
+            var from = today.AddDays(-1);
+            var known = (await _repository.GetRecentAsync(from, ct)).ToDictionary(p => (p.ProvinceCode, p.Date));
+            var changed = 0;
+            foreach (var province in await _repository.GetProvincesAsync(ct))
+                foreach (var p in (await _client.GetPricesAsync(province, from, today, ct)).DistinctBy(p => p.Date))
+                {
+                    if (!known.TryGetValue((province, p.Date), out var old)) _repository.Add(FuelPrice.Create(p.Date, province, p.Diesel, p.Gasoline));
+                    else if (old.Diesel != p.Diesel)
+                    {
+                        await _repository.ReplaceInWorkLogsAsync(province, p.Date, old.Diesel, p.Diesel, ct);
+                        old.Update(p.Diesel, p.Gasoline);
+                    }
+                    else continue;
+                    changed++;
+                }
+            await _unitOfWork.SaveChangesAsync(ct);
+            return changed;
         }
     }
 }

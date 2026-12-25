@@ -87,6 +87,8 @@ namespace Infrastructure.Persistence.QueryRepositories
             if (r.OnlyCorrected) q = q.Where(x => x.IsCorrected);
             if (r.OnlyWithOpenAlerts) q = q.Where(x => OpenAlerts.Any(a => a.RecordId == x.Id));
 
+            if (r.OnlyUnpriced) q = q.Where(x => x.BillingAmount == 0 && x.NormalBillingAmount == null);
+
             var summary = await q.GroupBy(_ => 1).Select(g => new WorkLogSummaryDto
             {
                 Count = g.Count(),

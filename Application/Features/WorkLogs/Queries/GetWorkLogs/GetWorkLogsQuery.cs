@@ -17,5 +17,7 @@ namespace Application.Features.WorkLogs.Queries.GetWorkLogs
         public bool? Paid { get; set; }
         public bool OnlyCorrected { get; set; }
         public bool OnlyWithOpenAlerts { get; set; }
+        /// <summary>Müşteri fiyatı girilmemiş, tutarı 0 kalan puantajlar (yalnızca yönetici).</summary>
+        public bool OnlyUnpriced { get; set; }
     }
 }

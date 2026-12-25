@@ -25,10 +25,11 @@ ProjectBase şablonundan türetildi (.NET 10, Clean Architecture):
 ## Hesaplama ve ödeme kuralları
 
 - **Birim:** kamyona sefer, m³ ve kg fiyatı ayrı ayrı girilir, puantajda hangisine göre hesaplanacağı seçilir; diğer makineler saatle hesaplanır. Fiyat ve birim puantaja kayıt anında kopyalanır; tarife sonradan değişse de eski kayıt değişmez. Şantiyede sefer fiyatı varsa seferle çalışan kamyonun fiyatının yerine geçer.
-- **Özel tutar:** yönetici puantajda müşteri ve/veya operatör için farklı bir toplam girebilir. Hesaplarda bu tutar geçerlidir; birim fiyat ve tarife değişmez, normal tutar `NormalBillingAmount` / `NormalDriverCost` alanlarında saklanır ve raporlarla Excel'de "Özel tutar (normali …)" diye gösterilir.
+- **Özel tutar:** yönetici puantajda müşteri ve/veya operatör için farklı bir toplam girebilir. Hesaplarda bu tutar geçerlidir; birim fiyat ve tarife değişmez, normal tutar `NormalBillingAmount` / `NormalDriverCost` alanlarında saklanır ve yöneticinin raporlarında "Özel tutar (normali …)" diye gösterilir. Müşteri dökümünde yalnızca "Özel tutar" yazar, birim fiyat boş kalır.
 - **Operatör ödemesi:** avans/hakediş ödemesi puantajlara dağıtılabilir (`WorkLogPayment`), puantaj kısmen ödenebilir. Puantaja sayılmayan kısım sonraki hesap kapatmada düşülür.
 - **Müşteri ödemesi:** `CustomerPayment`; peşinat da bir ödeme türüdür ve hakedişten düşülür. Şantiyesiz ödeme müşterinin tüm işlerine sayılır.
-- **Mazot fiyatı:** puantaja o günün pompa fiyatı yazılır. Opet'in üyelik istemeyen, resmî olmayan servisinden alınır; yalnızca il kodu ve tarih gönderilir. Kapatmak için `FuelPrices__Enabled=false`. Servis çalışmazsa kayıtlar etkilenmez, fiyat elle girilebilir.
+- **Mazot fiyatı:** puantaja o günün pompa fiyatı yazılır. Opet'in üyelik istemeyen, resmî olmayan servisinden alınır; yalnızca il kodu ve tarih gönderilir. Kapatmak için `FuelPrices__Enabled=false`. Fiyat her gün 00:30, 06:30, 12:30 ve 21:30'da ve her açılışta alınır; bugüne ait yeni fiyat açıklanmadıysa son fiyat yazılır, değişiklik geç gelirse kendiliğinden düzelir. Servis çalışmazsa kayıtlar etkilenmez, fiyat elle girilebilir.
+- **Kim neyi görür:** müşteri dökümünde (ekran, PDF, Excel) operatör parası ve özel tutarın normali hiç yer almaz; operatöre müşteri adı, fiyatı ve tutarı sunucudan hiç gönderilmez. `reports_e2e.py` ikisini de denetler.
 - **Excel:** `GET /api/reports/excel?kind=Overview|Payroll|Driver|Machines|Machine|Sites|Statement|Customers`.
 
 ## Çalıştırma (geliştirme)

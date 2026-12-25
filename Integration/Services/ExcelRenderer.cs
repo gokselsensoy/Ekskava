@@ -79,6 +79,9 @@ namespace Integration.Services
             body.Style.Border.SetInsideBorder(XLBorderStyleValues.Thin).Border.SetInsideBorderColor(Line)
                 .Border.SetOutsideBorder(XLBorderStyleValues.Thin).Border.SetOutsideBorderColor(Line);
 
+            for (var c = 0; c < count; c++)
+                if (table.Columns[c].Bold) ws.Range(first, c + 1, row - 1, c + 1).Style.Font.SetBold();
+
             if (table.Columns.Any(c => c.Total))
             {
                 ws.Cell(row, 1).SetValue(table.TotalLabel);

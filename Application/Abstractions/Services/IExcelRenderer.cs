@@ -4,7 +4,7 @@ namespace Application.Abstractions.Services
     public enum ExcelFormat { Text, Date, Money, UnitPrice, Number, Integer, Flag }
 
     /// <param name="Total">Alt satırda SUM formülüyle toplanır.</param>
-    public record ExcelColumn(string Header, int Width = 14, ExcelFormat Format = ExcelFormat.Text, bool Total = false);
+    public record ExcelColumn(string Header, int Width = 14, ExcelFormat Format = ExcelFormat.Text, bool Total = false, bool Bold = false);
 
     /// <summary>Sayfadaki bir tablo. Hücre türleri: string, decimal, int, DateOnly, null.</summary>
     public record ExcelTable(string? Title, IReadOnlyList<ExcelColumn> Columns, IReadOnlyList<object?[]> Rows, string TotalLabel = "TOPLAM");

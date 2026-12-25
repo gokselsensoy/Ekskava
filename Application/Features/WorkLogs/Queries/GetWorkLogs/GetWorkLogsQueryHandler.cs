@@ -23,6 +23,7 @@ namespace Application.Features.WorkLogs.Queries.GetWorkLogs
         public async Task<PagedResultWithSummary<WorkLogDto, WorkLogSummaryDto>> Handle(GetWorkLogsQuery request, CancellationToken cancellationToken)
         {
             request.DriverId = _currentUser.ScopeDriverFilter(request.DriverId);
+            if (!_currentUser.IsManager()) request.OnlyUnpriced = false;
             var result = await _queryRepository.GetWorkLogsAsync(request, cancellationToken);
 
             if (!_currentUser.IsManager())

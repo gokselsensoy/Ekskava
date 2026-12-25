@@ -13,6 +13,12 @@ namespace Domain.Entities
 
         private FuelPrice() { }
 
+        public void Update(decimal diesel, decimal? gasoline)
+        {
+            Diesel = diesel;
+            Gasoline = gasoline;
+        }
+
         public static FuelPrice Create(DateOnly date, int provinceCode, decimal diesel, decimal? gasoline) =>
             new() { Id = Guid.NewGuid(), Date = date, ProvinceCode = provinceCode, Diesel = diesel, Gasoline = gasoline };
     }

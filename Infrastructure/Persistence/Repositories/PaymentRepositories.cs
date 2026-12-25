@@ -28,6 +28,19 @@ namespace Infrastructure.Persistence.Repositories
 
         public void Add(FuelPrice price) => _context.FuelPrices.Add(price);
 
+        public Task<List<FuelPrice>> GetRecentAsync(DateOnly from, CancellationToken cancellationToken = default) =>
+            _context.FuelPrices.Where(p => p.Date >= from).ToListAsync(cancellationToken);
+
+        public Task<List<int>> GetProvincesAsync(CancellationToken cancellationToken = default) =>
+            _context.Companies.IgnoreQueryFilters().Where(c => !c.IsDeleted && c.IsActive).Select(c => c.FuelPriceProvinceCode).Distinct().ToListAsync(cancellationToken);
+
+        public Task ReplaceInWorkLogsAsync(int provinceCode, DateOnly date, decimal oldPrice, decimal newPrice, CancellationToken cancellationToken = default) =>
+            _context.Database.ExecuteSqlAsync($"""
+                UPDATE "WorkLogs" w SET "DieselPrice" = {newPrice}
+                FROM "Companies" c
+                WHERE c."Id" = w."CompanyId" AND c."FuelPriceProvinceCode" = {provinceCode} AND w."WorkDate" = {date} AND w."DieselPrice" = {oldPrice}
+                """, cancellationToken);
+
         public Task<decimal?> GetDieselAsync(int provinceCode, DateOnly date, CancellationToken cancellationToken = default) =>
             _context.FuelPrices.Where(p => p.ProvinceCode == provinceCode && p.Date == date).Select(p => (decimal?)p.Diesel).FirstOrDefaultAsync(cancellationToken);
 

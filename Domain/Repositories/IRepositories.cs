@@ -50,6 +50,11 @@ namespace Domain.Repositories
     public interface IFuelPriceRepository
     {
         void Add(FuelPrice price);
+        Task<List<FuelPrice>> GetRecentAsync(DateOnly from, CancellationToken cancellationToken = default);
+        /// <summary>Şirketlerin seçtiği iller.</summary>
+        Task<List<int>> GetProvincesAsync(CancellationToken cancellationToken = default);
+        /// <summary>Sonradan düzelen günlük fiyatı, otomatik yazılmış puantajlara da işler (elle girilen farklı fiyata dokunmaz).</summary>
+        Task ReplaceInWorkLogsAsync(int provinceCode, DateOnly date, decimal oldPrice, decimal newPrice, CancellationToken cancellationToken = default);
         Task<decimal?> GetDieselAsync(int provinceCode, DateOnly date, CancellationToken cancellationToken = default);
         /// <summary>Fiyatı olmayan puantajı bulunan ve fiyatı henüz kayıtlı olmayan il-gün çiftleri.</summary>
         Task<List<MissingFuelPriceDay>> GetMissingDaysAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken = default);

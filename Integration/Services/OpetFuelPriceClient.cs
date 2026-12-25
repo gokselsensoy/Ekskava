@@ -54,14 +54,12 @@ namespace Integration.Services
                 }
                 changes.Sort((a, b) => a.Date.CompareTo(b.Date));
 
-                // Bugünün değişikliği servise geç düşebilir: gün içinde yalnızca bugüne ait kayıt varsa yazılır, yoksa akşam işi tamamlar.
-                var now = Application.Shared.Time.AppClock.Now;
-                var today = DateOnly.FromDateTime(now);
+                // Bugüne ait değişiklik yoksa bugün de son fiyat geçerlidir; servise geç düşen değişikliği günlük iş düzeltir.
+                var today = Application.Shared.Time.AppClock.Today;
                 var result = new List<DailyFuelPrice>();
                 for (var day = from; day <= to && day <= today; day = day.AddDays(1))
                 {
                     if (changes.LastOrDefault(c => c.Date <= day) is not { } price) continue;
-                    if (day == today && price.Date != today && now.Hour < 21) continue;
                     result.Add(price with { Date = day });
                 }
                 return result;

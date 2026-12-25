@@ -315,8 +315,8 @@ namespace Application.Features.Reports.DTOs
         public decimal? BillingHourlyRate { get; set; }
         public decimal? DieselPrice { get; set; }
         public decimal BillingAmount { get; set; }
-        /// <summary>Doluysa tutar elle girilmiştir (özel tutar); birim fiyata göre çıkan tutar.</summary>
-        public decimal? NormalBillingAmount { get; set; }
+        /// <summary>Tutar bu işe özel girildi. Döküm müşteriye verildiği için normal tutar ve onu ele veren birim fiyat bilerek dönmez.</summary>
+        public bool IsCustomAmount { get; set; }
         public string Status { get; set; } = default!;
     }
 

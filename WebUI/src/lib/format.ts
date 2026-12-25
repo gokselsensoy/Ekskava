@@ -1,7 +1,9 @@
 // Biçimlendirme, tarih aralıkları ve Türkçe etiketler.
 
-const tlFmt = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', maximumFractionDigits: 2 })
-const unitFmt = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', maximumFractionDigits: 4 })
+// Tam lirada ",00" yazılmaz: telefonda büyük tutarlar daha kolay okunur.
+const whole = { trailingZeroDisplay: 'stripIfInteger' } as Intl.NumberFormatOptions
+const tlFmt = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', maximumFractionDigits: 2, ...whole })
+const unitFmt = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', maximumFractionDigits: 4, ...whole })
 const numFmt = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 2 })
 
 export const tl = (v?: number | null) => (v === null || v === undefined ? '—' : tlFmt.format(v))

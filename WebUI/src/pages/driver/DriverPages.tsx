@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { ClipboardList, Fuel, Receipt, AlertCircle, KeyRound } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useAuth } from '../../lib/auth'
@@ -14,6 +14,7 @@ import { StatusBadges } from '../RecordsPages'
 
 export function DriverHome() {
   const { data, isLoading, error } = useQuery({ queryKey: ['driver-dashboard'], queryFn: () => api.get<DriverDashboard>('/dashboard/driver') })
+  const nav = useNavigate()
   const [form, setForm] = useState<'work' | 'fuel' | 'expense' | null>(null)
 
   if (isLoading) return <Spinner />
@@ -54,7 +55,7 @@ export function DriverHome() {
                   <div className="text-xs text-stone-500">{w.startTime ? `${timeShort(w.startTime)}–${timeShort(w.endTime)} · ` : ''}{w.tripCount && w.billingUnit !== 'Trip' ? `${w.tripCount} sefer` : ''}</div>
                   <div className="mt-1"><StatusBadges status={w.status} isCorrected={w.isCorrected} alerts={0} /></div>
                 </div>
-                <div className="tabular text-xl font-bold">{num(workQuantity(w))} {L.billingShort[w.billingUnit]}</div>
+                <div className="tabular text-right font-semibold"><div className="text-xl font-bold">{num(workQuantity(w))} {L.billingShort[w.billingUnit]}</div>{d.showEarnings && w.driverCost != null && <div className="text-sm font-bold text-emerald-700">{tl(w.driverCost)}</div>}</div>
               </div>
             ))}
           </div>
@@ -65,13 +66,13 @@ export function DriverHome() {
       <div>
         <div className="mb-2 text-sm font-semibold text-stone-600">Bu ay</div>
         <div className="grid grid-cols-2 gap-2">
+          {d.showEarnings && <Stat label="Güncel alacağınız" value={tl(d.currentBalance)} sub="ödenmemiş toplam" tone="good" onClick={() => nav('/account')} />}
+          {d.showEarnings && <Stat label="Bu ay kazancınız" value={tl(d.monthEarnings)} />}
           <Stat label="Çalışılan gün" value={d.monthDays} />
           <Stat label="Toplam saat" value={num(d.monthHours)} sub={d.monthOvertimeHours ? `${num(d.monthOvertimeHours)} sa fazla mesai` : undefined} />
           <Stat label="Sefer" value={num(d.monthTrips)} />
           <Stat label="Alınan yakıt" value={`${num(d.monthFuelLiters)} lt`} />
-          {d.showEarnings && <Stat label="Bu ay hakediş" value={tl(d.monthEarnings)} tone="good" />}
-          {d.showEarnings && <Stat label="Güncel alacağınız" value={tl(d.currentBalance)} />}
-          {d.pendingRecords > 0 && <Stat label="Onay bekleyen kayıt" value={d.pendingRecords} tone="warn" />}
+          {d.pendingRecords > 0 && <Stat label="Onay bekleyen kayıt" value={d.pendingRecords} sub="patron onaylayacak" tone="warn" onClick={() => nav('/worklogs?status=Pending')} />}
         </div>
       </div>
 
@@ -134,14 +135,14 @@ export function StatementView({ s }: { s: DriverStatement }) {
       </div>
       <div className="rounded-[14px] bg-white p-3 text-sm ring-1 ring-stone-200">
         <div className="grid grid-cols-2 gap-x-6 gap-y-1">
-          <span className="text-stone-500">Çalışma ücreti</span><span className="tabular text-right">{tl(b.workEarnings)}</span>
-          {b.salaryAccrual > 0 && <><span className="text-stone-500">Aylık maaş tahakkuku</span><span className="tabular text-right">{tl(b.salaryAccrual)}</span></>}
-          {b.reimbursable > 0 && <><span className="text-stone-500">Cepten ödenen masraf</span><span className="tabular text-right">{tl(b.reimbursable)}</span></>}
-          {b.bonus > 0 && <><span className="text-stone-500">Prim</span><span className="tabular text-right">{tl(b.bonus)}</span></>}
-          {b.advance > 0 && <><span className="text-stone-500">Avans</span><span className="tabular text-right">−{tl(b.advance)}</span></>}
-          {b.salaryPaid > 0 && <><span className="text-stone-500">Maaş ödemesi</span><span className="tabular text-right">−{tl(b.salaryPaid)}</span></>}
-          {b.reimbursementPaid > 0 && <><span className="text-stone-500">Masraf iadesi</span><span className="tabular text-right">−{tl(b.reimbursementPaid)}</span></>}
-          {b.deduction > 0 && <><span className="text-stone-500">Kesinti</span><span className="tabular text-right">−{tl(b.deduction)}</span></>}
+          <span className="text-stone-500">Çalışma ücreti</span><span className="tabular text-right font-semibold">{tl(b.workEarnings)}</span>
+          {b.salaryAccrual > 0 && <><span className="text-stone-500">Aylık maaş tahakkuku</span><span className="tabular text-right font-semibold">{tl(b.salaryAccrual)}</span></>}
+          {b.reimbursable > 0 && <><span className="text-stone-500">Cepten ödenen masraf</span><span className="tabular text-right font-semibold">{tl(b.reimbursable)}</span></>}
+          {b.bonus > 0 && <><span className="text-stone-500">Prim</span><span className="tabular text-right font-semibold">{tl(b.bonus)}</span></>}
+          {b.advance > 0 && <><span className="text-stone-500">Avans</span><span className="tabular text-right font-semibold">−{tl(b.advance)}</span></>}
+          {b.salaryPaid > 0 && <><span className="text-stone-500">Maaş ödemesi</span><span className="tabular text-right font-semibold">−{tl(b.salaryPaid)}</span></>}
+          {b.reimbursementPaid > 0 && <><span className="text-stone-500">Masraf iadesi</span><span className="tabular text-right font-semibold">−{tl(b.reimbursementPaid)}</span></>}
+          {b.deduction > 0 && <><span className="text-stone-500">Kesinti</span><span className="tabular text-right font-semibold">−{tl(b.deduction)}</span></>}
         </div>
         {b.pendingRecords > 0 && <div className="mt-2 text-xs text-amber-700">{b.pendingRecords} kayıt onay bekliyor; tutarlar değişebilir.</div>}
       </div>
@@ -154,20 +155,20 @@ export function StatementView({ s }: { s: DriverStatement }) {
               <td className="tabular">{num(l.hours)}{l.overtimeHours ? <span className="text-xs text-stone-500"> (+{num(l.overtimeHours)} fm)</span> : null}</td>
               <td className="tabular">{[l.tripCount ? `${num(l.tripCount)} sefer` : null, l.volumeM3 ? `${num(l.volumeM3)} m³` : null, l.weightKg ? `${num(l.weightKg)} kg` : null].filter(Boolean).join(' · ')}</td>
               <td className="tabular">{tl(l.payRate)}{L.payUnit[l.payType]}</td>
-              <td className="tabular font-medium">{tl(l.cost)}<CustomNote normal={l.normalCost} /></td><td className="tabular">{tl(l.paidAmount)}</td><td className="tabular">{tl(l.cost - l.paidAmount)}</td>
-              <td><StatusBadges status={l.status} isCorrected={l.isCorrected} alerts={0} isPaid={l.cost > 0 ? l.paidAmount >= l.cost : null} partial={l.paidAmount > 0} /></td>
+              <td className="tabular font-bold">{tl(l.cost)}<CustomNote normal={l.normalCost} /></td><td className="tabular font-semibold">{tl(l.paidAmount)}</td><td className={`tabular font-bold ${l.cost > l.paidAmount ? 'text-amber-700' : ''}`}>{tl(l.cost - l.paidAmount)}</td>
+              <td><StatusBadges status={l.status} isCorrected={l.isCorrected} alerts={0} isPaid={l.cost > 0 ? l.paidAmount >= l.cost : null} partial={l.paidAmount > 0} short /></td>
             </tr>
           ))}
         </Table>
       )}
       {s.reimbursements.length > 0 && (
         <Table head={['Tarih', 'Cepten ödenen', 'Açıklama', 'Tutar']}>
-          {s.reimbursements.map((r, i) => <tr key={i}><td>{dateTr(r.date)}</td><td>{r.kind}</td><td>{r.description}</td><td className="tabular">{tl(r.amount)}</td></tr>)}
+          {s.reimbursements.map((r, i) => <tr key={i}><td>{dateTr(r.date)}</td><td>{r.kind}</td><td>{r.description}</td><td className="tabular font-semibold">{tl(r.amount)}</td></tr>)}
         </Table>
       )}
       {s.payments.length > 0 && (
         <Table head={['Tarih', 'Ödeme', 'Yöntem', 'Ödenen puantajlar', 'Açıklama', 'Tutar']}>
-          {s.payments.map((p) => <tr key={p.id}><td>{dateTr(p.date)}</td><td>{label(L.driverPaymentType, p.type)}</td><td>{label(L.paymentMethod, p.method)}</td><td>{p.allocations.length ? p.allocations.map((a) => dateTr(a.date, false)).join(', ') : p.settlementId || p.isSettlementEntry ? 'Hesap kapatma' : '—'}</td><td>{p.description}</td><td className="tabular">{tl(p.amount)}</td></tr>)}
+          {s.payments.map((p) => <tr key={p.id}><td>{dateTr(p.date)}</td><td>{label(L.driverPaymentType, p.type)}</td><td>{label(L.paymentMethod, p.method)}</td><td>{p.allocations.length ? p.allocations.map((a) => dateTr(a.date, false)).join(', ') : p.settlementId || p.isSettlementEntry ? 'Hesap kapatma' : '—'}</td><td>{p.description}</td><td className="tabular font-bold">{tl(p.amount)}</td></tr>)}
         </Table>
       )}
     </div>

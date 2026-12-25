@@ -177,7 +177,7 @@ export interface SiteStatement {
   lines: {
     date: string; siteName?: string | null; machineName?: string | null; machineType?: string | null; driverName: string; startTime?: string | null; endTime?: string | null
     hours: number; tripCount?: number | null; volumeM3?: number | null; weightKg?: number | null; billingUnit: BillingUnit; quantity: number
-    billingHourlyRate?: number | null; dieselPrice?: number | null; billingAmount: number; normalBillingAmount?: number | null; status: RecordStatus
+    billingHourlyRate?: number | null; dieselPrice?: number | null; billingAmount: number; isCustomAmount: boolean; status: RecordStatus
   }[]
   machineTotals: { machineName: string; hours: number; trips: number; volumeM3: number; weightKg: number; billingAmount: number }[]
   siteTotals: { siteName: string; hours: number; trips: number; volumeM3: number; weightKg: number; billingAmount: number }[]

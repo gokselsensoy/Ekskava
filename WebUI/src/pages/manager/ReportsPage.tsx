@@ -220,7 +220,7 @@ function StatementTab({ range, customerId, siteId, onlyApproved, hideDrivers }: 
     <Load q={q}>{(s) => {
       const single = !!s.siteId
       const quantities = [s.totalHours ? `${num(s.totalHours)} saat` : null, s.totalTrips ? `${num(s.totalTrips)} sefer` : null, s.totalVolumeM3 ? `${num(s.totalVolumeM3)} m³` : null, s.totalWeightKg ? `${num(s.totalWeightKg)} kg` : null].filter(Boolean).join(' · ')
-      const totals = (t: { hours: number; trips: number; volumeM3: number; weightKg: number; billingAmount: number }) => <><td>{num(t.hours)}</td><td>{num(t.trips)}</td><td>{num(t.volumeM3)}</td><td>{num(t.weightKg)}</td><td className="font-semibold">{tl(t.billingAmount)}</td></>
+      const totals = (t: { hours: number; trips: number; volumeM3: number; weightKg: number; billingAmount: number }) => <>{[t.hours, t.trips, t.volumeM3, t.weightKg].map((v, i) => <td key={i}>{v ? num(v) : '—'}</td>)}<td className="font-semibold">{tl(t.billingAmount)}</td></>
       return (
         <div className="space-y-4">
           <div className="rounded-[14px] bg-white p-4 ring-1 ring-stone-200">
@@ -246,7 +246,7 @@ function StatementTab({ range, customerId, siteId, onlyApproved, hideDrivers }: 
                   <tr key={i} className="tabular">
                     <td>{dateTr(l.date)}</td>{!single && <td>{l.siteName ?? '—'}</td>}<td>{l.machineName ?? '—'}</td>{!hideDrivers && <td>{l.driverName}</td>}
                     <td>{l.startTime ? `${timeShort(l.startTime)}–${timeShort(l.endTime)}` : ''}</td>
-                    <td>{num(l.quantity)} {L.billingShort[l.billingUnit]}</td><td>{unitPrice(l.billingHourlyRate)}</td><td className="font-semibold">{tl(l.billingAmount)}<CustomNote normal={l.normalBillingAmount} /></td>
+                    <td>{num(l.quantity)} {L.billingShort[l.billingUnit]}</td><td>{unitPrice(l.billingHourlyRate)}</td><td className="font-semibold">{tl(l.billingAmount)}{l.isCustomAmount && <span className="block text-xs font-medium text-amber-700">Özel tutar</span>}</td>
                     <td className="text-stone-500">{l.dieselPrice != null ? num(l.dieselPrice) : '—'}</td>
                     <td className="print:hidden">{l.status === 'Pending' && <StatusBadges status={l.status} isCorrected={false} alerts={0} />}</td>
                   </tr>
@@ -290,7 +290,7 @@ function Payroll({ range, onPick }: { range: Range; onPick: (id: string) => void
                   <td><Link2 onClick={() => onPick(d.driverId)}>{d.driverName}</Link2><div className="text-xs font-normal text-stone-500">{label(L.employment, d.employmentType)}</div></td>
                   <td>{d.daysWorked}</td><td>{num(d.hours)}</td><td>{num(d.overtimeHours)}</td><td>{tl(d.openingBalance)}</td>
                   <td>{tl(d.workEarnings)}</td><td>{tl(d.salaryAccrual)}</td><td>{tl(d.reimbursable)}</td><td>{tl(d.bonus)}</td>
-                  <td className="font-semibold">{tl(d.totalEarned)}</td><td>{tl(d.advance)}</td><td>{tl(d.totalPaid)}</td>
+                  <td className="font-bold">{tl(d.totalEarned)}</td><td>{tl(d.advance)}</td><td className="font-semibold">{tl(d.totalPaid)}</td>
                   <td className={d.closingBalance > 0 ? 'font-bold text-amber-700' : 'font-bold'}>{tl(d.closingBalance)}</td>
                   <td>{d.pendingRecords > 0 && <span className="text-xs text-amber-700">{d.pendingRecords} bekleyen</span>}</td>
                 </tr>
@@ -336,7 +336,7 @@ function Machines({ range, onPick }: { range: Range; onPick: (id: string) => voi
                   <td>{r.workDays}</td><td>{machineWork(r)}</td>
                   <td className={Math.abs(gap) > 1 ? 'font-semibold text-red-600' : ''} title={gap ? `Girilen saatle fark: ${num(gap)} sa` : undefined}>{num(r.meterHours)} {L.meterUnit[r.meterType]}</td>
                   <td>{num(r.fuelLiters)}</td><td className="font-medium">{num(r.litersPerHour)}</td>
-                  <td className="font-semibold">{tl(r.billingAmount)}</td><td>{tl(r.driverCost)}</td><td>{tl(r.fuelAmount)}</td><td>{tl(r.maintenanceCost)}</td><td>{tl(r.expenseAmount)}</td><td>{tl(r.rentalCost)}</td>
+                  <td className="font-semibold">{tl(r.billingAmount)}</td><td className="font-semibold">{tl(r.driverCost)}</td><td>{tl(r.fuelAmount)}</td><td>{tl(r.maintenanceCost)}</td><td>{tl(r.expenseAmount)}</td><td>{tl(r.rentalCost)}</td>
                   <td className={cx('font-bold', money(r.profit))}>{tl(r.profit)}</td>
                   <td className={r.remainingToService != null && r.remainingToService <= 0 ? 'text-red-600' : ''}>{r.remainingToService != null ? num(r.remainingToService) : '—'}</td>
                 </tr>
@@ -378,7 +378,7 @@ function WorkLines({ lines }: { lines: WorkLine[] }) {
       {lines.map((l) => (
         <tr key={l.id} className="tabular">
           <td>{dateTr(l.date)}</td><td>{l.driverName}</td><td>{l.customerName ?? '—'}</td><td>{l.siteName ?? '—'}</td>
-          <td>{num(l.quantity)} {L.billingShort[l.billingUnit]}</td><td>{unitPrice(l.unitPrice)}</td><td className="font-semibold">{tl(l.billingAmount)}<CustomNote normal={l.normalBillingAmount} /></td><td>{tl(l.cost)}<CustomNote normal={l.normalCost} /></td><td>{tl(l.cost - l.paidAmount)}</td>
+          <td>{num(l.quantity)} {L.billingShort[l.billingUnit]}</td><td>{unitPrice(l.unitPrice)}</td><td className="font-semibold">{tl(l.billingAmount)}<CustomNote normal={l.normalBillingAmount} /></td><td className="font-semibold">{tl(l.cost)}<CustomNote normal={l.normalCost} /></td><td className={cx('font-semibold', l.cost > l.paidAmount && 'text-amber-700')}>{tl(l.cost - l.paidAmount)}</td>
         </tr>
       ))}
     </Table>
@@ -398,7 +398,7 @@ function Sites({ range, onPick }: { range: Range; onPick: (id: string) => void }
             <tr key={r.siteId} className="tabular">
               <td><Link2 onClick={() => onPick(r.siteId)}>{r.siteName}</Link2></td><td>{r.customerName ?? '—'}</td><td>{r.workDays}</td><td>{num(r.hours)}</td><td>{num(r.trips)}</td><td>{num(r.volumeM3)}</td><td>{num(r.weightKg)}</td>
               <td>{tl(r.hourlyBilling)}</td><td>{tl(r.tripBilling)}</td><td className="font-semibold">{tl(r.totalBilling)}</td>
-              <td>{tl(r.driverCost)}</td><td>{tl(r.fuelAmount)}</td><td>{tl(r.expenseAmount)}</td>
+              <td className="font-semibold">{tl(r.driverCost)}</td><td>{tl(r.fuelAmount)}</td><td>{tl(r.expenseAmount)}</td>
               <td className={cx('font-bold', money(r.profit))}>{tl(r.profit)}</td>
             </tr>
           ))}

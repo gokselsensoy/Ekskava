@@ -53,14 +53,17 @@ export function AppLayout() {
   // Uyarı rozeti için açık uyarı sayısı (panel verisinden)
   const dash = useQuery({ queryKey: ['dashboard'], queryFn: () => api.get<Dashboard>('/dashboard'), enabled: isManager, staleTime: 30_000 })
   const openAlerts = dash.data?.openAlerts ?? 0
+  const pending: Record<string, number> = { '/worklogs': dash.data?.pendingWorkLogs ?? 0, '/fuel': dash.data?.pendingFuelEntries ?? 0, '/expenses': dash.data?.pendingExpenses ?? 0 }
 
   const nav = (isManager ? managerNav : driverNav).filter((n) => !n.owner || isOwner)
   const bottom = isManager ? managerBottom.map((to) => nav.find((n) => n.to === to)!).filter(Boolean) : nav
   const isActive = (to: string) => (to === '/' ? location.pathname === '/' : location.pathname.startsWith(to))
 
-  const badge = (to: string) => to === '/alerts' && openAlerts > 0
-    ? <span className="ml-auto rounded-full bg-red-600 px-1.5 text-[11px] font-bold text-white">{openAlerts}</span>
-    : null
+  /** Açık uyarı kırmızı, onay bekleyen kayıt sarı sayıyla gösterilir. */
+  const badge = (to: string, className = 'ml-auto px-1.5 text-[11px]') => {
+    const count = to === '/alerts' ? openAlerts : pending[to] ?? 0
+    return count > 0 ? <span title={to === '/alerts' ? 'Açık uyarı' : 'Onay bekleyen'} className={cx('rounded-full font-bold', to === '/alerts' ? 'bg-red-600 text-white' : 'bg-gold text-stone-900', className)}>{count}</span> : null
+  }
   const sections = [...new Set(nav.map((n) => n.section ?? ''))]
   const initials = (user?.fullName ?? '').split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toLocaleUpperCase('tr')
   const hour = new Date().getHours()
@@ -132,7 +135,7 @@ export function AppLayout() {
               className={cx('relative flex flex-col items-center gap-0.5 py-2 text-[11px]', isActive(n.to) ? 'font-bold text-stone-900' : 'font-medium text-stone-500')}>
               <span className={cx('grid h-7 w-12 place-items-center rounded-full transition', isActive(n.to) && 'bg-gold')}><n.icon className="size-5" /></span>
               {n.label}
-              {n.to === '/alerts' && openAlerts > 0 && <span className="absolute right-1/4 top-1 rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">{openAlerts}</span>}
+              {badge(n.to, 'absolute right-[18%] top-1 px-1 text-[10px] ring-2 ring-white')}
             </NavLink>
           ))}
           {isManager && (
@@ -151,7 +154,7 @@ export function AppLayout() {
                 <NavLink key={n.to} to={n.to} end={n.to === '/'} onClick={() => setMenuOpen(false)}
                   className={({ isActive }) => cx('relative flex flex-col items-center gap-1.5 rounded-[14px] border p-3 text-center text-xs font-semibold', isActive ? 'border-olive-800 bg-olive-800 text-brand-200' : 'border-stone-200 bg-white')}>
                   <span className="grid size-10 place-items-center rounded-full bg-cream"><n.icon className="size-5 text-stone-800" /></span>{n.label}
-                  {n.to === '/alerts' && openAlerts > 0 && <span className="absolute right-2 top-2 rounded-full bg-red-600 px-1.5 text-[10px] font-bold text-white">{openAlerts}</span>}
+                  {badge(n.to, 'absolute right-2 top-2 px-1.5 text-[10px]')}
                 </NavLink>
               ))}
               {isManager && sec === sections[sections.length - 1] && (

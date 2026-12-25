@@ -211,12 +211,14 @@ try
         "0 7 * * *",
         new RecurringJobOptions { TimeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul") });
 
-    // Mazot fiyatı eksik kalan puantajları tamamla (gün içinde fiyat değişmiş ya da kaynağa ulaşılamamış olabilir).
+    // Günün mazot fiyatını hazırla, eksik kalan puantajları tamamla; geç açıklanan değişikliği akşam düzelt.
     app.Services.GetRequiredService<IRecurringJobManager>().AddOrUpdate<FuelPriceJob>(
         "fuel-prices",
         job => job.FillAsync(null),
-        "30 9,21 * * *",
+        "30 0,6,12,21 * * *",
         new RecurringJobOptions { TimeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul") });
+    // Ücretsiz sunucu boşta uyuyabilir ve saatli işi kaçırabilir: her açılışta da bir kez çalışır.
+    app.Services.GetRequiredService<IBackgroundJobClient>().Schedule<FuelPriceJob>(job => job.FillAsync(null), TimeSpan.FromSeconds(20));
 
     app.Run();
 }

@@ -136,9 +136,9 @@ bad('POST','/driverpayments',pay(oz,1000,[(c,1000)]),'özel tutardan fazlası ö
 due=get(f'/settlements/due/{oz}?{PO}'); l=next(i for i in due['items']['workLogs'] if i['id']==c); ok(l['amount']==500 and l['normalCost']==5000,'hesap kapatmada kalan özel tutara göre')
 op=get(f'/driverpayments/open-worklogs?driverId={oz}'); ok(next(i for i in op if i['id']==c)['normalCost']==5000,'ödeme listesinde işaretli')
 ds=get(f'/reports/driver-statement?driverId={oz}&{PO}'); ok(ds['balance']['workEarnings']==4000+4000+2000+4000 and [i['normalCost'] for i in ds['lines']].count(5000)==1,'operatör ekstresi özel tutarla: '+str(ds['balance']['workEarnings']))
-st=get(f'/reports/site-statement?customerId={cust}&{PO}'); ok([i['billingAmount'] for i in st['lines'] if i['normalBillingAmount']==20000]==[32000],'müşteri dökümünde özel tutar')
+st=get(f'/reports/site-statement?customerId={cust}&{PO}'); ok([i['billingAmount'] for i in st['lines'] if i['isCustomAmount']]==[32000] and 'normal' not in json.dumps(st).lower() and 'cost' not in json.dumps(st).lower(),'müşteri dökümünde özel tutar var; normal tutar ve operatör ücreti yok')
 n,x,h=excel(f'kind=Driver&driverId={oz}'); ok('Özel tutar (normali 5.000 ₺)' in x and '20.000' not in x and has(x,500),'operatör dosyasında bildirim var, saatlik ücret aynı')
-n,x,h=excel(f'kind=Statement&customerId={cust}'); ok('Özel tutar (normali 20.000 ₺)' in x and '5.000 ₺' not in x and has(x,32000),'müşteri dosyasında yalnızca müşteri tarafı')
+n,x,h=excel(f'kind=Statement&customerId={cust}'); ok('>Özel tutar<' in x and 'normali' not in x and has(x,32000) and not has(x,20000.0) and 'Kazanç' not in x and 'Ücret' not in x,'müşteri dosyasında normal tutar ve operatör parası yok')
 n,x,h=excel(f'kind=Machine&machineId={kepce}'); ok('Özel tutar (normali 20.000 ₺)' in x and 'Özel tutar (normali 5.000 ₺)' in x,'makine dosyasında iki taraf')
 post('/drivers',{'fullName':'Ali Saatlik','employmentType':'Employee'}); u=drv("Çok/Uzun: İsimli [Operatör] O'Neil Karabasmazoğlu",'Daily',100); u2=drv('ali saatlik','Daily',100)
 for i in (u,u2): post('/worklogs',wl(i,kepce,13,workedHours=1))
@@ -158,6 +158,14 @@ s,oi=req('POST','/worklogs',{'machineId':coklu,'workDate':'2026-12-14','weightKg
 s,_=req('PUT','/worklogs/'+oi,{'machineId':coklu,'workDate':'2026-12-14','weightKg':1000,'tripCount':3,'billingUnit':'Trip'},D); ok(s==204 and log(oi)['billingAmount']==3000,'operatör birimi değiştirince fiyat da değişir')
 req('PUT',f'/worklogs/{oi}/correct',{**wl(op,coklu,14,tripCount=3),'siteId':None,'useCustomAmounts':True,'customBillingAmount':9000,'reason':'x'},T); s,_=req('PUT','/worklogs/'+oi,{'machineId':coklu,'workDate':'2026-12-14','tripCount':5},D); x=log(oi); ok(s==204 and x['billingAmount']==9000 and x['normalBillingAmount']==5000,'operatör düzenlese de patronun özel tutarı korunur')
 ok(raw('GET',f'/worklogs/pay-preview?driverId={oz}&workDate=2026-12-10&hours=8',None,D)[0]==403,'ücret önizlemesi operatöre kapalı')
+# Operatörün açabildiği her uçta, müşteri tarafına özgü rakamlar (fiyat ve tutarlar) hiç geçmemeli.
+gizli=post('/machines',machine('Gizli Kepçe','Excavator','Hour',7391.5,'HourMeter')); gs=post('/sites',{'name':'Gizli Şantiye','customerId':cust,'status':'Active','pricePerTrip':6427.25})
+g1=post('/worklogs',{**wl(op,gizli,15,workedHours=3),'siteId':gs}); g2=post('/worklogs',{**wl(op,gizli,16,workedHours=2),'siteId':gs,'useCustomAmounts':True,'customBillingAmount':58613})
+req('PUT',f'/worklogs/{g2}/correct',{**wl(op,gizli,16,workedHours=2),'siteId':gs,'useCustomAmounts':True,'customBillingAmount':58614,'reason':'x'},T)
+leak=[]
+for p in ('/worklogs','/worklogs/'+g1,'/worklogs/'+g2,f'/records/WorkLog/{g1}/revisions',f'/records/WorkLog/{g2}/revisions','/company/lookups','/dashboard/driver',f'/reports/driver-statement?{PO}','/driverpayments','/fuelentries','/expenses','/auth/me','/machines','/sites','/customers','/alerts','/company/settings',f'/worklogs/{g1}/payments'):
+    c,b,_=raw('GET',p,None,D); t=json.dumps(json.loads(b),ensure_ascii=False) if b else ''; leak+=[(p,v) for v in ('7391','6427','58613','58614','22174','14783','Yıldız') if v in t]
+ok(not leak,'operatör hiçbir uçta müşteri adı, fiyatı, tutarı görmez: '+str(leak))
 # --- başka şirket ---
 s,j=req('POST','/auth/register',{'companyName':'Rakip','fullName':'Rakip Patron','email':f'rakip{stamp}@test.local','password':'Test1234!'}); T2=j['token']
 codes=[raw(m,p,b,T2)[0] for m,p,b in (('GET',f'/reports/site-statement?customerId={cust}&{P}',None),('GET',f'/reports/excel?{P}&kind=Statement&customerId={cust}',None),('GET',f'/reports/machine-statement?machineId={kepce}&{P}',None),('DELETE','/customerpayments/'+c1,None),('POST','/customerpayments',cp(1)))]

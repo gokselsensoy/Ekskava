@@ -212,7 +212,7 @@ namespace Application.Features.Reports.Queries.GetReportExcel
             return ("Şantiyeler", [new("Özet", "Şantiye raporu", info, [table]), new("Puantajlar", "Şantiye bazında çalışmalar", info, [WorkTable(lines)])]);
         }
 
-        /// <summary>Müşteriye verilen dosya: operatör ücreti, maliyet ve kâr yazılmaz.</summary>
+        /// <summary>Müşteriye verilen dosya: operatör ücreti, maliyet, kâr ve özel tutarın normali yazılmaz.</summary>
         private async Task<(string, List<ExcelSheet>)> StatementAsync(GetReportExcelQuery r, CancellationToken ct)
         {
             var s = await _sender.Send(new GetSiteStatementQuery { From = r.From, To = r.To, CustomerId = r.CustomerId, SiteId = r.SiteId, OnlyApproved = r.OnlyApproved }, ct);
@@ -226,12 +226,12 @@ namespace Application.Features.Reports.Queries.GetReportExcel
             {
                 new("Tarih", 12, Date), new("Şantiye", 24), new("Makine", 24), new("Operatör", 20), new("Başlangıç", 10), new("Bitiş", 10), new("Saat", 9, Number, true),
                 new("Sefer", 9, Integer, true), new("m³", 10, Number, true), new("kg", 12, Number, true), new("Birim", 9), new("Miktar", 10, Number),
-                new("Birim fiyat", 14, UnitPrice), new("Tutar", 16, Money, true), new("Özel tutar", 24, Flag), new("O günkü mazot (₺/lt)", 14, UnitPrice)
+                new("Birim fiyat", 14, UnitPrice), new("Tutar", 16, Money, true, Bold: true), new("Özel tutar", 13, Flag), new("O günkü mazot (₺/lt)", 14, UnitPrice)
             };
             var rows = s.Lines.Select(x => new object?[]
             {
                 x.Date, x.SiteName, x.MachineName, x.DriverName, Time(x.StartTime), Time(x.EndTime), x.Hours, x.TripCount, x.VolumeM3, x.WeightKg, L.Of(x.BillingUnit), x.Quantity,
-                x.BillingHourlyRate, x.BillingAmount, L.CustomAmount(x.NormalBillingAmount), x.DieselPrice
+                x.BillingHourlyRate, x.BillingAmount, x.IsCustomAmount ? "Özel tutar" : null, x.DieselPrice
             }).ToList();
             if (r.HideDriverNames)
             {
@@ -280,7 +280,7 @@ namespace Application.Features.Reports.Queries.GetReportExcel
             [
                 new("Tarih", 12, Date), new("Makine", 24), new("Operatör", 20), new("Müşteri", 22), new("Şantiye", 22), new("Saat", 9, Number, true), new("Sefer", 9, Integer, true),
                 new("m³", 10, Number, true), new("kg", 12, Number, true), new("Birim", 9), new("Miktar", 10, Number), new("Birim fiyat", 14, UnitPrice), new("Müşteri tutarı", 16, Money, true), new("Müşteri özel tutar", 24, Flag),
-                new("Operatör ücreti", 15, Money, true), new("Operatör özel tutar", 24, Flag), new("Operatöre ödenen", 15, Money, true), new("Operatöre kalan", 15, Money, true), new("Ödeme durumu", 15),
+                new("Operatör ücreti", 15, Money, true, Bold: true), new("Operatör özel tutar", 24, Flag), new("Operatöre ödenen", 15, Money, true), new("Operatöre kalan", 15, Money, true), new("Ödeme durumu", 15),
                 new("Mazot (₺/lt)", 12, UnitPrice), new("Onay", 14), new("Not", 30)
             ],
             lines.Select(x => new object?[]
@@ -294,8 +294,8 @@ namespace Application.Features.Reports.Queries.GetReportExcel
             var columns = new List<ExcelColumn>
             {
                 new("Tarih", 12, Date), new("Operatör", 22), new("Makine", 24), new("Şantiye", 24), new("Başlangıç", 14), new("Bitiş", 14), new("Saat", 14, Number, true), new("Fazla mesai", 12, Number, true),
-                new("Sefer", 9, Integer, true), new("m³", 10, Number, true), new("kg", 12, Number, true), new("Ücret türü", 16), new("Ücret", 13, Money), new("Kazanç", 14, Money, true), new("Özel tutar", 24, Flag),
-                new("Ödenen", 14, Money, true), new("Kalan", 14, Money, true), new("Durum", 15), new("Not", 30)
+                new("Sefer", 9, Integer, true), new("m³", 10, Number, true), new("kg", 12, Number, true), new("Ücret türü", 16), new("Ücret", 13, Money), new("Kazanç", 14, Money, true, Bold: true), new("Özel tutar", 24, Flag),
+                new("Ödenen", 14, Money, true, Bold: true), new("Kalan", 14, Money, true, Bold: true), new("Durum", 15), new("Not", 30)
             };
             var rows = lines.Select(x => new object?[]
             {
@@ -314,7 +314,7 @@ namespace Application.Features.Reports.Queries.GetReportExcel
         {
             var columns = new List<ExcelColumn>
             {
-                new("Tarih", 12, Date), new("Operatör", 22), new("Tür", 22), new("Ödeme şekli", 20), new("Tutar", 14, Money), new("Puantaja sayılan", 14, Money), new("Ödenen puantajlar", 40), new("Açıklama", 30)
+                new("Tarih", 12, Date), new("Operatör", 22), new("Tür", 22), new("Ödeme şekli", 20), new("Tutar", 14, Money, Bold: true), new("Puantaja sayılan", 14, Money), new("Ödenen puantajlar", 40), new("Açıklama", 30)
             };
             // Kesinti ve prim para çıkışı değildir; yanlış toplam çıkmasın diye tür bazında alt toplam özet bölümünde verilir.
             var rows = payments.Select(x => new object?[]
@@ -336,7 +336,7 @@ namespace Application.Features.Reports.Queries.GetReportExcel
             [
                 new("Operatör", 26), new("Çalışma şekli", 14), new("Gün", 8, Integer, true), new("Saat", 10, Number, true), new("Fazla mesai", 10, Number, true), new("Sefer", 9, Integer, true),
                 new("Devreden", 14, Money, true), new("Puantaj kazancı", 15, Money, true), new("Aylık maaş", 14, Money, true), new("Cebinden ödediği", 15, Money, true), new("Prim", 12, Money, true),
-                new("Avans", 14, Money, true), new("Maaş/hakediş ödemesi", 16, Money, true), new("Masraf iadesi", 14, Money, true), new("Kesinti", 12, Money, true), new("KALAN", 16, Money, true)
+                new("Avans", 14, Money, true), new("Maaş/hakediş ödemesi", 16, Money, true), new("Masraf iadesi", 14, Money, true), new("Kesinti", 12, Money, true), new("KALAN", 16, Money, true, Bold: true)
             ],
             p.Drivers.Select(d => new object?[]
             {
