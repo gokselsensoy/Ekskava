@@ -15,6 +15,14 @@ namespace Application.Features.WorkLogs.DTOs
             RuleFor(x => x.WeightKg).InclusiveBetween(0, 10_000_000).When(x => x.WeightKg.HasValue).WithMessage("Ağırlık geçersiz.");
             RuleFor(x => x.MeterEnd).GreaterThanOrEqualTo(x => x.MeterStart).When(x => x.MeterStart.HasValue && x.MeterEnd.HasValue)
                 .WithMessage("Saatmetre bitiş değeri başlangıçtan küçük olamaz.");
+            RuleFor(x => x.BillingUnit).IsInEnum().When(x => x.BillingUnit.HasValue);
+            When(x => x is ICustomAmountsInput { UseCustomAmounts: true }, () =>
+            {
+                RuleFor(x => x).Must(x => x is ICustomAmountsInput c && (c.CustomBillingAmount.HasValue || c.CustomDriverCost.HasValue))
+                    .WithName("CustomAmounts").WithMessage("Farklı tutarı müşteri veya operatör için yazın.");
+                RuleFor(x => x).Must(x => x is ICustomAmountsInput c && c.CustomBillingAmount is null or (>= 0 and < 1_000_000_000) && c.CustomDriverCost is null or (>= 0 and < 1_000_000_000))
+                    .WithName("CustomAmounts").WithMessage("Farklı tutar geçersiz.");
+            });
             RuleFor(x => x.Notes).MaximumLength(1000);
             RuleFor(x => x.ExternalMachine).MaximumLength(150);
             RuleFor(x => x).Must(x => !(x.MachineId.HasValue && !string.IsNullOrWhiteSpace(x.ExternalMachine)))

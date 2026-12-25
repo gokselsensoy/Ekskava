@@ -45,6 +45,8 @@ namespace Application.Features.Reports.DTOs
         public string PayType { get; set; } = default!;
         public decimal PayRate { get; set; }
         public decimal Cost { get; set; }
+        /// <summary>Doluysa ücret elle girilmiştir (özel tutar); tarifeye göre çıkan ücret.</summary>
+        public decimal? NormalCost { get; set; }
         /// <summary>Bu puantaj için ödenen (hesap kapatma dahil).</summary>
         public decimal PaidAmount { get; set; }
         public string Status { get; set; } = default!;
@@ -95,10 +97,14 @@ namespace Application.Features.Reports.DTOs
         public string BillingUnit { get; set; } = default!;
         public decimal? UnitPrice { get; set; }
         public decimal BillingAmount { get; set; }
+        /// <summary>Doluysa tutar elle girilmiştir (özel tutar); birim fiyata göre çıkan tutar.</summary>
+        public decimal? NormalBillingAmount { get; set; }
         public decimal? DieselPrice { get; set; }
         public string PayType { get; set; } = default!;
         public decimal PayRate { get; set; }
         public decimal Cost { get; set; }
+        /// <summary>Doluysa ücret elle girilmiştir (özel tutar); tarifeye göre çıkan ücret.</summary>
+        public decimal? NormalCost { get; set; }
         public decimal PaidAmount { get; set; }
         public string Status { get; set; } = default!;
         public string? Notes { get; set; }
@@ -309,6 +315,8 @@ namespace Application.Features.Reports.DTOs
         public decimal? BillingHourlyRate { get; set; }
         public decimal? DieselPrice { get; set; }
         public decimal BillingAmount { get; set; }
+        /// <summary>Doluysa tutar elle girilmiştir (özel tutar); birim fiyata göre çıkan tutar.</summary>
+        public decimal? NormalBillingAmount { get; set; }
         public string Status { get; set; } = default!;
     }
 

@@ -158,6 +158,8 @@ namespace Infrastructure.Persistence.QueryRepositories
             DriverCost = x.DriverCost,
             BillingHourlyRate = x.BillingHourlyRate,
             BillingAmount = x.BillingAmount,
+            NormalBillingAmount = x.NormalBillingAmount,
+            NormalDriverCost = x.NormalDriverCost,
             IsSettled = x.SettlementId != null,
             IsPaid = x.SettlementId != null || (x.PaidAmount > 0 && x.PaidAmount >= x.DriverCost),
             PaidAmount = x.SettlementId != null ? x.DriverCost : x.PaidAmount,
@@ -338,6 +340,7 @@ namespace Infrastructure.Persistence.QueryRepositories
                     Hours = w.WorkedHours,
                     TripCount = w.TripCount,
                     Cost = w.DriverCost,
+                    NormalCost = w.NormalDriverCost,
                     PaidAmount = w.PaidAmount
                 }).ToListAsync(ct);
             foreach (var row in rows) row.PaidAmount -= own.GetValueOrDefault(row.Id);

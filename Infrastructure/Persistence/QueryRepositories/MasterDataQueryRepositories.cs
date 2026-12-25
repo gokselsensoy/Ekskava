@@ -258,9 +258,17 @@ namespace Infrastructure.Persistence.QueryRepositories
             var dto = new LookupsDto
             {
                 Machines = (await NotDeleted(_context.Machines).AsNoTracking().Where(m => m.IsActive).OrderBy(m => m.Name)
-                    .Select(m => new { m.Id, m.Name, m.Type, m.MeterType, m.CurrentMeterReading, m.PlateNumber, m.BillingUnit, m.DefaultHourlyBillingRate }).ToListAsync(cancellationToken))
-                    .Select(m => new MachineLookupItem(m.Id, m.Name, m.Type.ToString(), m.MeterType.ToString(), m.CurrentMeterReading, m.PlateNumber,
-                        m.BillingUnit.ToString(), includeManagerLists ? m.DefaultHourlyBillingRate : null)).ToList(),
+                    .Select(m => new { m.Id, m.Name, m.Type, m.MeterType, m.CurrentMeterReading, m.PlateNumber, m.BillingUnit, m.DefaultHourlyBillingRate, m.PricePerTrip, m.PricePerM3, m.PricePerKg }).ToListAsync(cancellationToken))
+                    .Select(m =>
+                    {
+                        var truck = m.Type == MachineType.DumpTruck;
+                        var prices = new (BillingUnit Unit, decimal? Price)[] { (BillingUnit.Hour, m.DefaultHourlyBillingRate), (BillingUnit.Trip, m.PricePerTrip), (BillingUnit.CubicMeter, m.PricePerM3), (BillingUnit.Kilogram, m.PricePerKg) }
+                            .Where(x => truck != (x.Unit == BillingUnit.Hour)).ToList();
+                        // Yönetici her birimi seçebilir; operatöre yalnızca fiyatı girilmiş birimler sunulur (hiçbiri girilmemişse hepsi).
+                        var units = includeManagerLists || prices.All(x => x.Price is null) ? prices : prices.Where(x => x.Price.HasValue).ToList();
+                        return new MachineLookupItem(m.Id, m.Name, m.Type.ToString(), m.MeterType.ToString(), m.CurrentMeterReading, m.PlateNumber, m.BillingUnit.ToString(),
+                            units.Select(x => x.Unit.ToString()).ToList(), includeManagerLists ? prices.Where(x => x.Price.HasValue).ToDictionary(x => x.Unit.ToString(), x => x.Price!.Value) : null);
+                    }).ToList(),
             };
             var today = Application.Shared.Time.AppClock.Today;
             var customers = await NotDeleted(_context.Customers).AsNoTracking().OrderBy(c => c.Name).Select(c => new LookupItem(c.Id, c.Name)).ToListAsync(cancellationToken);

@@ -47,8 +47,7 @@ namespace Application.Features.Records.EventHandlers
                     RecordType = e.RecordType.ToString(),
                     e.RecordId,
                     Title = $"{Labels.Of(e.RecordType)} kaydınız düzeltildi",
-                    Message = $"Gerekçe: {e.Reason}",
-                    Changes = e.Changes
+                    Message = $"Gerekçe: {e.Reason}"
                 }));
         }
 

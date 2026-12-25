@@ -121,28 +121,36 @@ namespace Application.Features.Reports.Queries.GetReportExcel
             var p = await _sender.Send(new GetPayrollSummaryQuery { From = r.From, To = r.To }, ct);
             var payments = await _repository.GetPaymentLinesAsync(null, r.From, r.To, ct);
             var info = Info(r);
-            return ("Operatör Hakedişleri",
-            [
-                new("Özet", "Tüm operatörler: hakediş ve ödeme özeti", info, [PayrollTable(p), BalanceSummary(p.Total, "Genel toplam")]),
-                new("Puantajlar", "Operatör puantajları", info, [DriverWorkTable((await LinesAsync(r, ct)).OrderBy(x => x.DriverName).ThenBy(x => x.Date).ToList(), withDriver: true)]),
-                new("Ödemeler", "Bu tarihler içinde yapılan ödemeler", info, [DriverPaymentTable(payments)])
-            ]);
+            var lines = await LinesAsync(r, ct);
+            var names = new SheetNames("Özet", "Puantajlar", "Ödemeler");
+            var sheets = new List<ExcelSheet> { new("Özet", "Tüm operatörler: hakediş ve ödeme özeti", info, [PayrollTable(p), BalanceSummary(p.Total, "Genel toplam")]) };
+            // Her operatöre, tek operatör dosyasındakiyle aynı döküm kendi sayfasında verilir.
+            foreach (var d in p.Drivers)
+            {
+                var s = await _sender.Send(new GetDriverStatementQuery { From = r.From, To = r.To, DriverId = d.DriverId }, ct);
+                if (s.Lines.Count == 0 && s.Reimbursements.Count == 0 && s.Payments.Count == 0 && s.Balance.OpeningBalance == 0 && s.Balance.ClosingBalance == 0) continue;
+                sheets.Add(DriverSheet(names.Take(d.DriverName), r, s, lines.Where(x => x.DriverId == d.DriverId).ToList()));
+            }
+            sheets.Add(new("Puantajlar", "Operatör puantajları", info, [DriverWorkTable(lines.OrderBy(x => x.DriverName).ThenBy(x => x.Date).ToList(), withDriver: true)]));
+            sheets.Add(new("Ödemeler", "Bu tarihler içinde yapılan ödemeler", info, [DriverPaymentTable(payments)]));
+            return ("Operatör Hakedişleri", sheets);
         }
 
         private async Task<(string, List<ExcelSheet>)> DriverAsync(GetReportExcelQuery r, CancellationToken ct)
         {
             var s = await _sender.Send(new GetDriverStatementQuery { From = r.From, To = r.To, DriverId = r.DriverId }, ct);
+            return (s.Balance.DriverName, [DriverSheet("Hesap", r, s, await LinesAsync(r, ct))]);
+        }
+
+        private static ExcelSheet DriverSheet(string sheetName, GetReportExcelQuery r, DriverStatementDto s, IReadOnlyList<WorkLineDto> lines)
+        {
             var reimbursements = new ExcelTable("Cebinden ödedikleri (iade edilecek)",
                 [new("Tarih", 12, Date), new("Tür", 24), new("Açıklama", 24), new("Tutar", 14, Money, true)],
                 s.Reimbursements.Select(x => new object?[] { x.Date, x.Kind, x.Description, x.Amount }).ToList());
-            var name = s.Balance.DriverName;
-            return (name,
+            return new(sheetName, $"{s.Balance.DriverName} - hesap dökümü", Info(r),
             [
-                new("Hesap", $"{name} - hesap dökümü", Info(r),
-                [
-                    DriverWorkTable(await LinesAsync(r, ct), withDriver: false), reimbursements,
-                    DriverPaymentTable(s.Payments, "Bu tarihler içinde yapılan ödemeler", withDriver: false), BalanceSummary(s.Balance, "Genel toplam")
-                ])
+                DriverWorkTable(lines, withDriver: false), reimbursements,
+                DriverPaymentTable(s.Payments, "Bu tarihler içinde yapılan ödemeler", withDriver: false), BalanceSummary(s.Balance, "Genel toplam")
             ]);
         }
 
@@ -218,12 +226,12 @@ namespace Application.Features.Reports.Queries.GetReportExcel
             {
                 new("Tarih", 12, Date), new("Şantiye", 24), new("Makine", 24), new("Operatör", 20), new("Başlangıç", 10), new("Bitiş", 10), new("Saat", 9, Number, true),
                 new("Sefer", 9, Integer, true), new("m³", 10, Number, true), new("kg", 12, Number, true), new("Birim", 9), new("Miktar", 10, Number),
-                new("Birim fiyat", 14, UnitPrice), new("Tutar", 16, Money, true), new("O günkü mazot (₺/lt)", 14, UnitPrice)
+                new("Birim fiyat", 14, UnitPrice), new("Tutar", 16, Money, true), new("Özel tutar", 24, Flag), new("O günkü mazot (₺/lt)", 14, UnitPrice)
             };
             var rows = s.Lines.Select(x => new object?[]
             {
                 x.Date, x.SiteName, x.MachineName, x.DriverName, Time(x.StartTime), Time(x.EndTime), x.Hours, x.TripCount, x.VolumeM3, x.WeightKg, L.Of(x.BillingUnit), x.Quantity,
-                x.BillingHourlyRate, x.BillingAmount, x.DieselPrice
+                x.BillingHourlyRate, x.BillingAmount, L.CustomAmount(x.NormalBillingAmount), x.DieselPrice
             }).ToList();
             if (r.HideDriverNames)
             {
@@ -271,14 +279,14 @@ namespace Application.Features.Reports.Queries.GetReportExcel
         private static ExcelTable WorkTable(IReadOnlyList<WorkLineDto> lines) => new(null,
             [
                 new("Tarih", 12, Date), new("Makine", 24), new("Operatör", 20), new("Müşteri", 22), new("Şantiye", 22), new("Saat", 9, Number, true), new("Sefer", 9, Integer, true),
-                new("m³", 10, Number, true), new("kg", 12, Number, true), new("Birim", 9), new("Miktar", 10, Number), new("Birim fiyat", 14, UnitPrice), new("Müşteri tutarı", 16, Money, true),
-                new("Operatör ücreti", 15, Money, true), new("Operatöre ödenen", 15, Money, true), new("Operatöre kalan", 15, Money, true), new("Ödeme durumu", 15),
+                new("m³", 10, Number, true), new("kg", 12, Number, true), new("Birim", 9), new("Miktar", 10, Number), new("Birim fiyat", 14, UnitPrice), new("Müşteri tutarı", 16, Money, true), new("Müşteri özel tutar", 24, Flag),
+                new("Operatör ücreti", 15, Money, true), new("Operatör özel tutar", 24, Flag), new("Operatöre ödenen", 15, Money, true), new("Operatöre kalan", 15, Money, true), new("Ödeme durumu", 15),
                 new("Mazot (₺/lt)", 12, UnitPrice), new("Onay", 14), new("Not", 30)
             ],
             lines.Select(x => new object?[]
             {
-                x.Date, x.MachineName, x.DriverName, x.CustomerName, x.SiteName, x.Hours, x.TripCount, x.VolumeM3, x.WeightKg, L.Of(x.BillingUnit), x.Quantity, x.UnitPrice, x.BillingAmount,
-                x.Cost, x.PaidAmount, x.Cost - x.PaidAmount, L.PaidStatus(x.Cost, x.PaidAmount), x.DieselPrice, L.Of(x.Status), x.Notes
+                x.Date, x.MachineName, x.DriverName, x.CustomerName, x.SiteName, x.Hours, x.TripCount, x.VolumeM3, x.WeightKg, L.Of(x.BillingUnit), x.Quantity, x.UnitPrice, x.BillingAmount, L.CustomAmount(x.NormalBillingAmount),
+                x.Cost, L.CustomAmount(x.NormalCost), x.PaidAmount, x.Cost - x.PaidAmount, L.PaidStatus(x.Cost, x.PaidAmount), x.DieselPrice, L.Of(x.Status), x.Notes
             }).ToList());
 
         private static ExcelTable DriverWorkTable(IReadOnlyList<WorkLineDto> lines, bool withDriver)
@@ -286,13 +294,13 @@ namespace Application.Features.Reports.Queries.GetReportExcel
             var columns = new List<ExcelColumn>
             {
                 new("Tarih", 12, Date), new("Operatör", 22), new("Makine", 24), new("Şantiye", 24), new("Başlangıç", 14), new("Bitiş", 14), new("Saat", 14, Number, true), new("Fazla mesai", 12, Number, true),
-                new("Sefer", 9, Integer, true), new("m³", 10, Number, true), new("kg", 12, Number, true), new("Ücret türü", 16), new("Ücret", 13, Money), new("Kazanç", 14, Money, true),
+                new("Sefer", 9, Integer, true), new("m³", 10, Number, true), new("kg", 12, Number, true), new("Ücret türü", 16), new("Ücret", 13, Money), new("Kazanç", 14, Money, true), new("Özel tutar", 24, Flag),
                 new("Ödenen", 14, Money, true), new("Kalan", 14, Money, true), new("Durum", 15), new("Not", 30)
             };
             var rows = lines.Select(x => new object?[]
             {
                 x.Date, x.DriverName, x.MachineName, x.SiteName, Time(x.StartTime), Time(x.EndTime), x.Hours, x.OvertimeHours, x.TripCount, x.VolumeM3, x.WeightKg, L.Of(x.PayType), x.PayRate,
-                x.Cost, x.PaidAmount, x.Cost - x.PaidAmount, L.PaidStatus(x.Cost, x.PaidAmount), x.Notes
+                x.Cost, L.CustomAmount(x.NormalCost), x.PaidAmount, x.Cost - x.PaidAmount, L.PaidStatus(x.Cost, x.PaidAmount), x.Notes
             }).ToList();
             if (!withDriver)
             {
@@ -393,6 +401,24 @@ namespace Application.Features.Reports.Queries.GetReportExcel
 
         private static List<string> Info(GetReportExcelQuery r) => [$"Dönem: {r.From:dd.MM.yyyy} - {r.To:dd.MM.yyyy}"];
         private static string? Time(TimeOnly? t) => t?.ToString("HH:mm");
+
+        /// <summary>Excel sayfa adları: en çok 31 karakter, bazı işaretler yasak ve dosyada tekrar edemez.</summary>
+        private sealed class SheetNames(params string[] reserved)
+        {
+            private readonly HashSet<string> _used = new(reserved, StringComparer.OrdinalIgnoreCase);
+
+            public string Take(string name)
+            {
+                var clean = new string(name.Where(c => !char.IsControl(c) && !@"[]:*?/\'".Contains(c)).ToArray()).Trim();
+                if (clean.Length == 0 || clean.Equals("History", StringComparison.OrdinalIgnoreCase)) clean = "Operatör";
+                for (var i = 1; ; i++)
+                {
+                    var suffix = i == 1 ? "" : $" ({i})";
+                    var candidate = clean[..Math.Min(clean.Length, 31 - suffix.Length)].TrimEnd() + suffix;
+                    if (_used.Add(candidate)) return candidate;
+                }
+            }
+        }
 
         /// <summary>Dosya adı: Türkçe harfler sadeleştirilir, diğer her şey tireye çevrilir.</summary>
         private static string Slug(string name)

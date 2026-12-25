@@ -12,6 +12,7 @@ using Application.Features.Records.Queries.GetRecordRevisions;
 using Application.Features.WorkLogs.Commands.CorrectWorkLog;
 using Application.Features.WorkLogs.Commands.SubmitWorkLog;
 using Application.Features.WorkLogs.Commands.UpdateWorkLog;
+using Application.Features.WorkLogs.Queries.GetPayPreview;
 using Application.Features.WorkLogs.Queries.GetWorkLogById;
 using Application.Features.WorkLogs.Queries.GetWorkLogPayments;
 using Application.Features.WorkLogs.Queries.GetWorkLogs;
@@ -32,6 +33,10 @@ namespace WebApi.Controllers
 
         [HttpGet("{id:guid}")]
         public async Task<IActionResult> GetById(Guid id) => Ok(await Sender.Send(new GetWorkLogByIdQuery { Id = id }));
+
+        [Authorize(Roles = Roles.Managers)]
+        [HttpGet("pay-preview")]
+        public async Task<IActionResult> PayPreview([FromQuery] GetPayPreviewQuery query) => Ok(await Sender.Send(query));
 
         [Authorize(Roles = Roles.Managers)]
         [HttpGet("{id:guid}/payments")]

@@ -7,6 +7,7 @@ import { useAction, useLookups } from '../../lib/hooks'
 import { dateTr, L, label, num, options, parseNum, presetRange, tl, todayIso, type Range } from '../../lib/format'
 import type { Settlement, SettlementDue, SettlementDueList, SettlementItems, SettlementReport } from '../../lib/types'
 import { Badge, Button, Card, confirmAction, cx, Empty, ErrorBox, Field, FormSection, Input, NumInput, PageHeader, RangePicker, Select, Sheet, Spinner, Stat, Table, Tabs, Textarea, Toggle } from '../../components/ui'
+import { CustomNote } from '../../components/CustomAmount'
 import { toast } from '../../components/toast'
 
 const INVALIDATE = ['settlements', 'worklogs', 'fuel', 'expenses', 'payments', 'reports', 'dashboard', 'driver-dashboard']
@@ -193,7 +194,7 @@ function ItemsView({ items }: { items: SettlementItems }) {
             {items.workLogs.map((w) => (
               <tr key={w.id} className="tabular">
                 <td>{dateTr(w.date, false)} {w.isPending && pending}</td><td>{num(w.hours)}{w.overtimeHours > 0 && <span className="text-xs text-stone-500"> ({num(w.overtimeHours)} fm)</span>}</td>
-                <td>{w.payType === 'Undefined' ? 'Tanımsız' : `${tl(w.payRate)}${L.payUnit[w.payType]}`}</td><td className="font-semibold">{tl(w.amount)}{w.alreadyPaid > 0 && <div className="text-xs font-normal text-stone-500">{tl(w.alreadyPaid)} önceden ödendi</div>}</td><td>{w.machineName ?? '—'}</td><td>{w.siteName ?? '—'}</td>
+                <td>{w.payType === 'Undefined' ? 'Tanımsız' : `${tl(w.payRate)}${L.payUnit[w.payType]}`}</td><td className="font-semibold">{tl(w.amount)}{w.alreadyPaid > 0 && <div className="text-xs font-normal text-stone-500">{tl(w.alreadyPaid)} önceden ödendi</div>}<CustomNote normal={w.normalCost} /></td><td>{w.machineName ?? '—'}</td><td>{w.siteName ?? '—'}</td>
               </tr>
             ))}
           </Table>

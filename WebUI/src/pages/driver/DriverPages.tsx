@@ -9,6 +9,7 @@ import { dateTr, L, label, num, presetRange, timeShort, tl, workQuantity } from 
 import type { DriverDashboard, DriverStatement } from '../../lib/types'
 import { Button, Card, ErrorBox, Field, Input, PageHeader, RangePicker, Spinner, Stat, Table } from '../../components/ui'
 import { ExpenseForm, FuelForm, WorkLogForm } from '../../components/RecordForms'
+import { CustomNote } from '../../components/CustomAmount'
 import { StatusBadges } from '../RecordsPages'
 
 export function DriverHome() {
@@ -153,7 +154,7 @@ export function StatementView({ s }: { s: DriverStatement }) {
               <td className="tabular">{num(l.hours)}{l.overtimeHours ? <span className="text-xs text-stone-500"> (+{num(l.overtimeHours)} fm)</span> : null}</td>
               <td className="tabular">{[l.tripCount ? `${num(l.tripCount)} sefer` : null, l.volumeM3 ? `${num(l.volumeM3)} m³` : null, l.weightKg ? `${num(l.weightKg)} kg` : null].filter(Boolean).join(' · ')}</td>
               <td className="tabular">{tl(l.payRate)}{L.payUnit[l.payType]}</td>
-              <td className="tabular font-medium">{tl(l.cost)}</td><td className="tabular">{tl(l.paidAmount)}</td><td className="tabular">{tl(l.cost - l.paidAmount)}</td>
+              <td className="tabular font-medium">{tl(l.cost)}<CustomNote normal={l.normalCost} /></td><td className="tabular">{tl(l.paidAmount)}</td><td className="tabular">{tl(l.cost - l.paidAmount)}</td>
               <td><StatusBadges status={l.status} isCorrected={l.isCorrected} alerts={0} isPaid={l.cost > 0 ? l.paidAmount >= l.cost : null} partial={l.paidAmount > 0} /></td>
             </tr>
           ))}

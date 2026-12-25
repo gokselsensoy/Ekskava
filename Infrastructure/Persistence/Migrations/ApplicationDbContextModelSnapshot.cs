@@ -1007,6 +1007,18 @@ namespace Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<decimal?>("PricePerKg")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal?>("PricePerM3")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal?>("PricePerTrip")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
                     b.Property<decimal?>("RentalCostPerHour")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
@@ -1365,6 +1377,14 @@ namespace Infrastructure.Persistence.Migrations
                     b.Property<decimal?>("MeterStart")
                         .HasPrecision(12, 1)
                         .HasColumnType("numeric(12,1)");
+
+                    b.Property<decimal?>("NormalBillingAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal?>("NormalDriverCost")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
 
                     b.Property<string>("Notes")
                         .HasMaxLength(1000)

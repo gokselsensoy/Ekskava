@@ -44,6 +44,10 @@ namespace Domain.Entities
         /// <summary>Müşteriye BİRİM fiyat (saat / sefer / m³ / kg başına; snapshot).</summary>
         public decimal? BillingHourlyRate { get; private set; }
         public decimal BillingAmount { get; private set; }
+        /// <summary>Doluysa BillingAmount elle girilmiştir (özel tutar); burada birim fiyata göre çıkan tutar durur.</summary>
+        public decimal? NormalBillingAmount { get; private set; }
+        /// <summary>Doluysa DriverCost elle girilmiştir (özel tutar); burada tarifeye göre çıkan ücret durur.</summary>
+        public decimal? NormalDriverCost { get; private set; }
         /// <summary>Operatöre bu puantaja bağlanarak ödenen tutar (hesap kapatma dışındaki ödemeler).</summary>
         public decimal PaidAmount { get; private set; }
         /// <summary>Çalışma günündeki motorin pompa fiyatı (TL/lt); müşteri dökümünde gösterilir.</summary>
@@ -66,7 +70,7 @@ namespace Domain.Entities
 
         private WorkLog() { }
 
-        public static WorkLog Submit(Guid companyId, Guid driverId, WorkLogDetails details, PaySnapshot pay, BillingTerms billing)
+        public static WorkLog Submit(Guid companyId, Guid driverId, WorkLogDetails details, PaySnapshot pay, BillingTerms billing, CustomAmounts? custom = null)
         {
             if (driverId == Guid.Empty) throw new BusinessRuleException("Operatör seçilmelidir.");
             var log = new WorkLog { Id = Guid.NewGuid(), CompanyId = companyId, DriverId = driverId };
@@ -75,6 +79,7 @@ namespace Domain.Entities
             log.Apply(details);
             log.ReportedWorkedHours = log.WorkedHours;
             log.Recalculate();
+            if (custom is not null) log.SetCustomAmounts(custom);
             log.RaiseSubmitted(isUpdate: false);
             return log;
         }
@@ -96,7 +101,8 @@ namespace Domain.Entities
         /// Sahibi/yöneticinin düzeltmesi. Ücret/fatura ücreti sadece açıkça verilirse değişir;
         /// verilmezse kayıt anındaki snapshot korunur.
         /// </summary>
-        public bool Correct(Guid driverId, WorkLogDetails details, PaySnapshot? payOverride, BillingTerms? billingOverride, string reason, bool payIsManual = false, decimal? dieselPrice = null)
+        /// <param name="custom">Özel tutarlar; null ise kayıttaki korunur, <see cref="CustomAmounts.None"/> ise kaldırılır.</param>
+        public bool Correct(Guid driverId, WorkLogDetails details, PaySnapshot? payOverride, BillingTerms? billingOverride, string reason, bool payIsManual = false, decimal? dieselPrice = null, CustomAmounts? custom = null)
         {
             EnsureNotSettled();
             if (PaidAmount > 0 && driverId != DriverId)
@@ -120,6 +126,7 @@ namespace Domain.Entities
             var oldHours = WorkedHours;
             var oldCost = DriverCost;
             var oldBilling = BillingAmount;
+            var (oldCustomCost, oldCustomBilling) = (CustomDriverCost, CustomBillingAmount);
 
             if (billingOverride is not null)
             {
@@ -145,6 +152,9 @@ namespace Domain.Entities
             }
 
             Recalculate();
+            if (custom is not null) SetCustomAmounts(custom);
+            FieldChangeTracker.Track(changes, "Operatör özel tutarı", oldCustomCost, CustomDriverCost);
+            FieldChangeTracker.Track(changes, "Fatura özel tutarı", oldCustomBilling, CustomBillingAmount);
             FieldChangeTracker.Track(changes, "Operatör ücreti", oldCost, DriverCost);
             FieldChangeTracker.Track(changes, "Fatura tutarı", oldBilling, BillingAmount);
             if (DriverCost < PaidAmount)
@@ -236,8 +246,24 @@ namespace Domain.Entities
             var result = WorkPayCalculator.Calculate(WorkedHours, Pay, worked: true);
             RegularHours = result.RegularHours;
             OvertimeHours = result.OvertimeHours;
-            DriverCost = result.Cost;
-            BillingAmount = WorkPayCalculator.Round(BillingQuantity * (BillingHourlyRate ?? 0));
+            var billing = WorkPayCalculator.Round(BillingQuantity * (BillingHourlyRate ?? 0));
+            // Özel tutar girilmişse geçerli olan odur; yalnızca karşılaştırma için tutulan normal tutar yenilenir.
+            if (NormalDriverCost.HasValue) NormalDriverCost = result.Cost; else DriverCost = result.Cost;
+            if (NormalBillingAmount.HasValue) NormalBillingAmount = billing; else BillingAmount = billing;
+        }
+
+        private decimal? CustomDriverCost => NormalDriverCost.HasValue ? DriverCost : null;
+        private decimal? CustomBillingAmount => NormalBillingAmount.HasValue ? BillingAmount : null;
+
+        /// <summary>Recalculate'ten sonra çağrılır. Normal tutarla aynı girilen değer özel sayılmaz.</summary>
+        private void SetCustomAmounts(CustomAmounts custom)
+        {
+            if (custom.Billing is < 0 || custom.DriverCost is < 0) throw new BusinessRuleException("Özel tutar negatif olamaz.");
+            var (cost, billing) = (NormalDriverCost ?? DriverCost, NormalBillingAmount ?? BillingAmount);
+            DriverCost = custom.DriverCost is { } c ? WorkPayCalculator.Round(c) : cost;
+            NormalDriverCost = DriverCost != cost ? cost : null;
+            BillingAmount = custom.Billing is { } b ? WorkPayCalculator.Round(b) : billing;
+            NormalBillingAmount = BillingAmount != billing ? billing : null;
         }
 
         private void SetBilling(BillingTerms terms)

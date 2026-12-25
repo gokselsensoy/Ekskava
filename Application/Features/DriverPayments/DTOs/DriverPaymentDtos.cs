@@ -70,6 +70,8 @@ namespace Application.Features.DriverPayments.DTOs
         public decimal Hours { get; set; }
         public int? TripCount { get; set; }
         public decimal Cost { get; set; }
+        /// <summary>Doluysa ücret elle girilmiştir (özel tutar); tarifeye göre çıkan ücret.</summary>
+        public decimal? NormalCost { get; set; }
         /// <summary>Bu ödeme dışında ödenen.</summary>
         public decimal PaidAmount { get; set; }
         public decimal Remaining => Cost - PaidAmount;

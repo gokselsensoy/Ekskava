@@ -8,7 +8,8 @@ namespace Application.Features.Lookups.DTOs
     /// <summary>Müşteri ve fiyat bilgisi yalnızca yöneticiye döner.</summary>
     public record SiteLookupItem(Guid Id, string Name, Guid? CustomerId, string? CustomerName, decimal? PricePerTrip, bool IsActive);
 
-    public record MachineLookupItem(Guid Id, string Name, string Type, string MeterType, decimal CurrentMeterReading, string? PlateNumber, string BillingUnit, decimal? UnitPrice);
+    /// <summary>Units: puantajda seçilebilecek birimler. UnitPrices (birim → fiyat) yalnızca yöneticiye döner.</summary>
+    public record MachineLookupItem(Guid Id, string Name, string Type, string MeterType, decimal CurrentMeterReading, string? PlateNumber, string BillingUnit, List<string> Units, Dictionary<string, decimal>? UnitPrices);
 
     /// <summary>Formlardaki açılır listeler için tek seferde gelen veriler.</summary>
     public class LookupsDto

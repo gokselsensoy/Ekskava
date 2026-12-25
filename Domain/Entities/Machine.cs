@@ -20,10 +20,14 @@ namespace Domain.Entities
         public string? RentalSupplier { get; private set; }
         /// <summary>Kiralık makine için saatlik kira maliyeti.</summary>
         public decimal? RentalCostPerHour { get; private set; }
-        /// <summary>Müşteriye hangi birimden fatura edilir (saat; kamyonda sefer / m³ / kg).</summary>
+        /// <summary>Puantajda birim seçilmezse kullanılan birim (saat; kamyonda fiyatı girilmiş ilk birim).</summary>
         public BillingUnit BillingUnit { get; private set; }
-        /// <summary>Müşteriye varsayılan BİRİM fiyat; birim <see cref="BillingUnit"/> ile belirlenir (puantaja snapshot olarak yazılır).</summary>
+        /// <summary>Müşteriye saat fiyatı (kamyon dışındaki makineler).</summary>
         public decimal? DefaultHourlyBillingRate { get; private set; }
+        /// <summary>Kamyonun müşteriye fiyatları; hangisinin geçerli olduğu puantajda seçilir.</summary>
+        public decimal? PricePerTrip { get; private set; }
+        public decimal? PricePerM3 { get; private set; }
+        public decimal? PricePerKg { get; private set; }
 
         public MeterType MeterType { get; private set; }
         public decimal CurrentMeterReading { get; private set; }
@@ -81,15 +85,38 @@ namespace Domain.Entities
             RentalCostPerHour = ownership == MachineOwnership.Rented ? rentalCostPerHour : null;
         }
 
-        public void SetBilling(BillingUnit unit, decimal? unitPrice)
+        public void SetPrices(decimal? perHour, decimal? perTrip, decimal? perM3, decimal? perKg)
         {
-            if (unitPrice is < 0) throw new BusinessRuleException("Fatura ücreti negatif olamaz.");
-            if (Type == MachineType.DumpTruck && unit == BillingUnit.Hour)
-                throw new BusinessRuleException("Kamyon için sefer, metreküp veya kilogram seçin.");
-            if (Type != MachineType.DumpTruck && unit != BillingUnit.Hour)
-                throw new BusinessRuleException("Sefer, metreküp ve kilogram yalnızca kamyonlar için seçilebilir.");
-            BillingUnit = unit;
-            DefaultHourlyBillingRate = unitPrice;
+            if (perHour is < 0 || perTrip is < 0 || perM3 is < 0 || perKg is < 0) throw new BusinessRuleException("Müşteri fiyatı negatif olamaz.");
+            var isTruck = Type == MachineType.DumpTruck;
+            if (isTruck && perHour.HasValue)
+                throw new BusinessRuleException("Kamyon saatle hesaplanmaz; sefer, metreküp veya kilogram fiyatı girin.");
+            if (!isTruck && (perTrip.HasValue || perM3.HasValue || perKg.HasValue))
+                throw new BusinessRuleException("Sefer, metreküp ve kilogram fiyatı yalnızca kamyonlara girilebilir.");
+            DefaultHourlyBillingRate = perHour;
+            PricePerTrip = perTrip;
+            PricePerM3 = perM3;
+            PricePerKg = perKg;
+            BillingUnit = !isTruck ? BillingUnit.Hour
+                : perTrip.HasValue ? BillingUnit.Trip
+                : perM3.HasValue ? BillingUnit.CubicMeter
+                : perKg.HasValue ? BillingUnit.Kilogram : BillingUnit.Trip;
+        }
+
+        public decimal? PriceFor(BillingUnit unit) => unit switch
+        {
+            BillingUnit.Trip => PricePerTrip,
+            BillingUnit.CubicMeter => PricePerM3,
+            BillingUnit.Kilogram => PricePerKg,
+            _ => DefaultHourlyBillingRate
+        };
+
+        /// <summary>Puantajda seçilen birim bu makineye uygun mu? Kamyon saatle, diğer makineler sefer/m³/kg ile hesaplanamaz.</summary>
+        public void EnsureCanBill(BillingUnit unit)
+        {
+            if ((Type == MachineType.DumpTruck) == (unit == BillingUnit.Hour))
+                throw new BusinessRuleException(Type == MachineType.DumpTruck
+                    ? "Kamyon için sefer, metreküp veya kilogram seçin." : "Sefer, metreküp ve kilogram yalnızca kamyonlar için seçilebilir.");
         }
 
         public void ConfigureService(decimal? serviceInterval, decimal? lastServiceMeterReading)

@@ -1,11 +1,13 @@
-import { useMemo, useState } from 'react'
+import { useContext, useMemo, useState } from 'react'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useAction, useLookups } from '../lib/hooks'
 import { L, num, numStr, options, parseNum, todayIso, tl, unitPrice } from '../lib/format'
 import type { BillingUnit, Expense, FuelEntry, WorkLog } from '../lib/types'
-import { Button, Field, FormSection, Input, NumInput, Select, Sheet, Textarea, Toggle } from './ui'
+import { Button, cx, DirtyContext, Field, FormSection, Input, NumInput, Select, Sheet, Textarea, Toggle } from './ui'
 import { QuickSiteSheet, SiteField } from './SiteField'
+import { CustomAmountField } from './CustomAmount'
 import { toast } from './toast'
 
 /**
@@ -42,6 +44,29 @@ function DriverSelect({ value, onChange, required }: { value: string; onChange: 
 }
 
 /* ====================== PUANTAJ ====================== */
+const UNIT_NAMES: Partial<Record<BillingUnit, string>> = { Trip: 'Sefer', CubicMeter: 'Metreküp', Kilogram: 'Kilogram' }
+/** Kamyonda işin neye göre hesaplanacağı; fiyatlar yalnızca yöneticide görünür. */
+function UnitPicker({ units, value, priceOf, onChange }: { units: BillingUnit[]; value: BillingUnit; priceOf?: (u: BillingUnit) => number | null; onChange: (u: BillingUnit) => void }) {
+  const markDirty = useContext(DirtyContext)
+  return (
+    <div className="mb-3">
+      <div className="mb-1.5 text-[13px] font-semibold text-stone-800">Neye göre hesaplansın?</div>
+      <div className="flex gap-1 rounded-[14px] bg-cream-deep p-1 text-sm" role="radiogroup">
+        {units.map((u) => {
+          const price = priceOf?.(u)
+          return (
+            <button key={u} type="button" role="radio" aria-checked={value === u} onClick={() => { markDirty?.(); onChange(u) }}
+              className={cx('min-h-10 min-w-0 flex-1 rounded-[11px] px-1 py-1.5 leading-tight transition', value === u ? 'bg-olive-800 font-semibold text-cream' : 'text-stone-600')}>
+              {UNIT_NAMES[u] ?? L.billingUnit[u]}
+              {priceOf && <span className={cx('tabular block text-[11px] font-normal', value === u ? 'text-cream/70' : 'text-stone-500')}>{price != null ? unitPrice(price) : 'fiyat yok'}</span>}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 const EXTERNAL = '__external'
 export function WorkLogForm({ open, onClose, mode, record }: { open: boolean; onClose: () => void; mode: FormMode; record?: WorkLog }) {
   const { isManager, user } = useAuth()
@@ -70,6 +95,9 @@ export function WorkLogForm({ open, onClose, mode, record }: { open: boolean; on
     overridePay: false, payType: record?.payType && record.payType !== 'Undefined' ? record.payType : 'Hourly',
     payRate: numStr(record?.payRate), recalc: false,
     billingUnit: (record?.billingUnit ?? 'Hour') as string, billingHourlyRate: numStr(record?.billingHourlyRate), dieselPrice: numStr(record?.dieselPrice),
+    // bu işe özel toplam tutarlar
+    custom: record?.normalBillingAmount != null || record?.normalDriverCost != null,
+    customBilling: record?.normalBillingAmount != null ? numStr(record.billingAmount) : '', customCost: record?.normalDriverCost != null ? numStr(record.driverCost) : '',
   }))
   const set = (k: keyof typeof f) => (v: string | boolean) => setF((s) => ({ ...s, [k]: v }))
 
@@ -90,7 +118,8 @@ export function WorkLogForm({ open, onClose, mode, record }: { open: boolean; on
   const machine = lk?.machines.find((m) => m.id === f.machineId)
   const site = lk?.sites.find((s) => s.id === f.siteId)
   // Kamyon saatle değil sefer, m³ veya kg ile hesaplanır; form ona göre değişir.
-  const unit = (mode === 'correct' ? f.billingUnit : machine && machine.id === record?.machineId ? record.billingUnit : machine?.billingUnit ?? 'Hour') as BillingUnit
+  const isTruck = machine?.type === 'DumpTruck'
+  const unit = (machine || mode === 'correct' || (record?.machineId && f.machineId === record.machineId) ? f.billingUnit : 'Hour') as BillingUnit
   const byHour = unit === 'Hour'
   const hoursRequired = byHour || !!worker?.paidHourly
   const meterUnit = machine ? L.meterUnit[machine.meterType] : 'sa'
@@ -108,22 +137,35 @@ export function WorkLogForm({ open, onClose, mode, record }: { open: boolean; on
   }, [useTimes, f.startTime, f.endTime, f.breakMinutes])
 
   /** Makine/şantiye değişince geçerli olacak fatura birimi ve fiyatı (sunucudaki kuralla aynı). */
-  const termsFor = (machineId: string, siteId: string) => {
+  const termsFor = (machineId: string, siteId: string, chosen?: string) => {
     const m = lk?.machines.find((x) => x.id === machineId), trip = lk?.sites.find((x) => x.id === siteId)?.pricePerTrip
-    if (!m) return trip ? { billingUnit: 'Trip', billingHourlyRate: numStr(trip) } : { billingUnit: 'Hour', billingHourlyRate: '' }
-    return { billingUnit: m.billingUnit as string, billingHourlyRate: numStr(m.billingUnit === 'Trip' ? trip ?? m.unitPrice : m.unitPrice) }
+    if (!m) return trip && f.tripCount ? { billingUnit: 'Trip', billingHourlyRate: numStr(trip) } : { billingUnit: 'Hour', billingHourlyRate: '' }
+    const u = (chosen && m.units.includes(chosen as BillingUnit) ? chosen : m.billingUnit) as BillingUnit
+    return { billingUnit: u as string, billingHourlyRate: numStr(u === 'Trip' ? trip ?? m.unitPrices?.Trip : m.unitPrices?.[u]) }
   }
-  const pickSite = (id: string) => setF((s) => ({ ...s, siteId: id, ...(mode === 'correct' ? termsFor(s.machineId, id) : {}) }))
+  const pickSite = (id: string) => setF((s) => ({ ...s, siteId: id, ...(mode === 'correct' ? termsFor(s.machineId, id, s.billingUnit) : {}) }))
+  const pickUnit = (u: BillingUnit) => setF((s) => ({ ...s, ...termsFor(s.machineId, s.siteId, u) }))
   const pickMachine = (id: string) => {
     const m = lk?.machines.find((x) => x.id === id)
     if (m && m.billingUnit !== 'Hour') setUseTimes(false)
-    setF((s) => ({ ...s, machineId: id, ...(mode === 'correct' ? termsFor(id, s.siteId) : {}), meterStart: s.meterStart || (m && mode === 'create' ? numStr(m.currentMeterReading) : s.meterStart) }))
+    setF((s) => ({ ...s, machineId: id, ...termsFor(id, s.siteId), meterStart: s.meterStart || (m && mode === 'create' ? numStr(m.currentMeterReading) : s.meterStart) }))
   }
 
   const typedHours = useTimes ? timeHours : parseNum(f.workedHours) ?? (byHour && machine?.meterType === 'HourMeter' && meterDiff ? meterDiff : null)
-  const quantity = { Hour: typedHours, Trip: parseNum(f.tripCount), CubicMeter: parseNum(f.volumeM3), Kilogram: parseNum(f.weightKg) }[unit]
-  const price = mode === 'correct' ? parseNum(f.billingHourlyRate)
-    : machine && machine.id === record?.machineId && f.siteId === (record.siteId ?? '') ? record.billingHourlyRate : parseNum(termsFor(f.machineId, f.siteId).billingHourlyRate)
+  const terms = mode === 'correct' ? f : termsFor(f.machineId, f.siteId, f.billingUnit)
+  const billedUnit = terms.billingUnit as BillingUnit // makinesiz kayıtta şantiyenin sefer fiyatı geçerli olabilir
+  const quantities = { Hour: typedHours, Trip: parseNum(f.tripCount), CubicMeter: parseNum(f.volumeM3), Kilogram: parseNum(f.weightKg) }
+  const quantity = quantities[unit]
+  const price = parseNum(terms.billingHourlyRate)
+  const normalBilling = price != null ? Math.round((quantities[billedUnit] ?? 0) * price * 100) / 100 : null
+  // Operatörün normal ücretini sunucu hesaplar (tarife, yevmiye, fazla mesai).
+  const pay = useQuery({
+    queryKey: ['pay-preview', f.driverId, f.workDate, typedHours, record?.id, f.recalc],
+    queryFn: () => api.get<{ payType: string; payRate: number; cost: number }>('/worklogs/pay-preview', { driverId: f.driverId, workDate: f.workDate, hours: typedHours ?? 0, workLogId: f.recalc ? undefined : record?.id }),
+    enabled: isManager && !!f.driverId && !!f.workDate && !f.overridePay, placeholderData: keepPreviousData,
+  })
+  const normalCost = f.overridePay || !f.driverId ? null : !typedHours && byHour ? 0 : pay.data?.cost ?? null
+  const customBilling = f.custom ? parseNum(f.customBilling) : null, customCost = f.custom ? parseNum(f.customCost) : null
 
   const save = useAction(async () => {
     const body: Record<string, unknown> = {
@@ -141,7 +183,9 @@ export function WorkLogForm({ open, onClose, mode, record }: { open: boolean; on
       volumeM3: parseNum(f.volumeM3),
       weightKg: parseNum(f.weightKg),
       notes: f.notes || null,
+      billingUnit: isTruck ? f.billingUnit : null,
     }
+    if (isManager) Object.assign(body, { useCustomAmounts: f.custom, customBillingAmount: customBilling, customDriverCost: customCost })
     if (mode === 'create') {
       if (isManager) body.driverId = f.driverId || null
       return api.post('/worklogs', body)
@@ -162,6 +206,7 @@ export function WorkLogForm({ open, onClose, mode, record }: { open: boolean; on
     if (isExternal && !f.externalMachine.trim()) return toast.error('Dış makinenin adını / plakasını yazın')
     if (!byHour && !quantity) return toast.error({ Trip: 'Sefer sayısını girin', CubicMeter: 'Taşınan metreküpü girin', Kilogram: 'Taşınan yükü kilogram olarak girin' }[unit as 'Trip'])
     if (hoursRequired && !typedHours) return toast.error(byHour ? 'Çalışılan saati girin' : 'Bu operatör saatlik ücret alıyor, çalıştığı saati de girin')
+    if (f.custom && customBilling === null && customCost === null) return toast.error('Farklı tutarı müşteri veya operatör için yazın')
     if (mode === 'correct' && f.reason.trim().length < 3) return toast.error('Düzeltme gerekçesi yazın')
     save.mutate(undefined)
   }
@@ -192,8 +237,11 @@ export function WorkLogForm({ open, onClose, mode, record }: { open: boolean; on
         </div>
         </FormSection>
 
-        {!byHour && (
-          <FormSection title="Ne kadar taşındı?" hint={`Bu iş ${L.billingUnit[unit].toLocaleLowerCase('tr')} üzerinden hesaplanır.`}>
+        {(!byHour || isTruck) && (
+          <FormSection title="Ne kadar taşındı?" hint={byHour || (machine && machine.units.length > 1) ? undefined : `Bu iş ${L.billingUnit[unit].toLocaleLowerCase('tr')} üzerinden hesaplanır.`}>
+            {machine && isTruck && (machine.units.length > 1 || byHour) && (
+              <UnitPicker units={machine.units} value={unit} onChange={pickUnit} priceOf={isManager ? (u) => parseNum(termsFor(f.machineId, f.siteId, u).billingHourlyRate) : undefined} />
+            )}
             {unit === 'Trip' && <Field label="Sefer sayısı *"><NumInput inputMode="numeric" value={f.tripCount} onChange={(e) => set('tripCount')(e.target.value)} placeholder="Örn: 12" className="text-lg" /></Field>}
             {unit === 'CubicMeter' && <Field label="Taşınan metreküp (m³) *"><NumInput value={f.volumeM3} onChange={(e) => set('volumeM3')(e.target.value)} placeholder="Örn: 64" className="text-lg" /></Field>}
             {unit === 'Kilogram' && <Field label="Taşınan yük (kg) *" hint={parseNum(f.weightKg) ? `${num(parseNum(f.weightKg)! / 1000)} ton` : 'Kantar fişindeki toplam kilogram'}><NumInput value={f.weightKg} onChange={(e) => set('weightKg')(e.target.value)} placeholder="Örn: 25400" className="text-lg" /></Field>}
@@ -231,11 +279,36 @@ export function WorkLogForm({ open, onClose, mode, record }: { open: boolean; on
         </div>
         </FormSection>
         {isManager && (
-          <div className="flex flex-wrap items-baseline justify-between gap-2 rounded-[14px] bg-olive-800 px-4 py-3 text-cream">
-            <span className="text-sm">Müşteri tutarı{site?.customerName ? ` · ${site.customerName}` : ''}</span>
-            <span className="tabular text-right">
-              {price ? <><span className="text-sm text-cream/70">{num(quantity ?? 0)} {L.billingShort[unit]} × {unitPrice(price)} = </span><b className="text-lg">{tl(Math.round((quantity ?? 0) * price * 100) / 100)}</b></> : <span className="text-sm text-cream/80">Fiyat tanımlı değil</span>}
-            </span>
+          <div className="space-y-3">
+            <div className="divide-y divide-cream/10 rounded-[14px] bg-olive-800 px-4 py-1 text-cream">
+              <div className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+                <span className="text-sm">Müşteri tutarı{site?.customerName ? ` · ${site.customerName}` : ''}</span>
+                <span className="tabular text-right">
+                  {normalBilling !== null ? <><span className="text-sm text-cream/70">{num(quantities[billedUnit] ?? 0)} {L.billingShort[billedUnit]} × {unitPrice(price)} = </span>{customBilling === null ? <b className="text-lg">{tl(normalBilling)}</b> : <s className="text-sm text-cream/70">{tl(normalBilling)}</s>}</> : customBilling === null && <span className="text-sm text-cream/80">Fiyat tanımlı değil</span>}
+                  {customBilling !== null && <b className="ml-2 text-lg text-brand-200">{tl(customBilling)}</b>}
+                </span>
+              </div>
+              {f.driverId && (
+                <div className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+                  <span className="text-sm">Operatör ücreti</span>
+                  <span className="tabular text-right">
+                    {f.overridePay ? customCost === null && <span className="text-sm text-cream/80">Aşağıda yazdığınız tarifeye göre</span>
+                      : pay.data?.payType === 'Undefined' ? customCost === null && <span className="text-sm text-cream/80">Tarife tanımlı değil</span>
+                      : normalCost !== null && <>{pay.data && <span className="text-sm text-cream/70">{tl(pay.data.payRate)}{L.payUnit[pay.data.payType]} · </span>}{customCost === null ? <b className="text-lg">{tl(normalCost)}</b> : <s className="text-sm text-cream/70">{tl(normalCost)}</s>}</>}
+                    {customCost !== null && <b className="ml-2 text-lg text-brand-200">{tl(customCost)}</b>}
+                  </span>
+                </div>
+              )}
+            </div>
+            <div className="rounded-[14px] border border-stone-200 bg-white px-4 py-3">
+              <Toggle checked={f.custom} onChange={set('custom')} label="Bu iş için farklı tutar gireceğim" hint="Sadece bu puantaj için geçerlidir; birim fiyat ve tarife değişmez. Raporlarda “Özel tutar” olarak görünür." />
+              {f.custom && (
+                <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                  <CustomAmountField label="Müşteriden alınacak toplam (TL)" value={f.customBilling} normal={normalBilling} onChange={set('customBilling')} hint="Boşsa normal hesap geçerli" />
+                  <CustomAmountField label="Operatöre verilecek toplam (TL)" value={f.customCost} normal={normalCost} onChange={set('customCost')} hint={pay.data?.payType === 'Monthly' ? 'Aylık maaşına ek olarak yazılır' : 'Boşsa normal hesap geçerli'} />
+                </div>
+              )}
+            </div>
           </div>
         )}
         <Field label="Not"><Textarea value={f.notes} onChange={(e) => set('notes')(e.target.value)} placeholder="Arıza, bekleme, iş tanımı..." /></Field>
@@ -247,15 +320,15 @@ export function WorkLogForm({ open, onClose, mode, record }: { open: boolean; on
               Kayıttaki ücret: <b>{L.payType[record?.payType ?? 'Undefined']} {tl(record?.payRate)}</b> — kayıt anındaki tarife saklanır, tarife değişse de eski kayıt değişmez.
             </div>
             <Toggle checked={f.recalc} onChange={set('recalc')} label="Ücreti güncel tarifeden yeniden hesapla" hint="Kayıt tarihindeki tarife tanımına göre" />
-            <Toggle checked={f.overridePay} onChange={set('overridePay')} label="Bu kayıt için ücreti elle belirle" />
+            <Toggle checked={f.overridePay} onChange={set('overridePay')} label="Bu kaydın tarifesini değiştir" hint="Saatlik, günlük veya aylık ücreti bu kayıt için ayrıca yazın" />
             {f.overridePay && (
               <div className="grid grid-cols-2 gap-2">
                 <Select value={f.payType} onChange={(e) => set('payType')(e.target.value)} options={options({ Hourly: 'Saatlik', Daily: 'Günlük', Monthly: 'Aylık' })} />
                 <NumInput value={f.payRate} onChange={(e) => set('payRate')(e.target.value)} placeholder="Tutar (TL)" />
               </div>
             )}
-            <div className="grid grid-cols-2 gap-2">
-              <Field label="Müşteri hesap birimi"><Select value={f.billingUnit} onChange={(e) => setF((s) => ({ ...s, billingUnit: e.target.value, billingHourlyRate: '' }))} options={options(L.billingUnit)} /></Field>
+            <div className={cx('grid gap-2', !isTruck && 'grid-cols-2')}>
+              {!isTruck && <Field label="Müşteri hesap birimi"><Select value={f.billingUnit} onChange={(e) => setF((s) => ({ ...s, billingUnit: e.target.value, billingHourlyRate: '' }))} options={options(L.billingUnit)} /></Field>}
               <Field label={`Müşteri fiyatı (TL/${L.billingShort[unit]})`} hint="Boşsa faturalanmaz"><NumInput value={f.billingHourlyRate} onChange={(e) => set('billingHourlyRate')(e.target.value)} /></Field>
             </div>
             <Field label="O günkü mazot fiyatı (TL/lt)" hint="Otomatik alınır; gelmediyse ya da farklıysa elle yazın.">

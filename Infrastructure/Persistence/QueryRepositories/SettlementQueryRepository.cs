@@ -119,6 +119,7 @@ namespace Infrastructure.Persistence.QueryRepositories
                     PayRate = w.Pay.Rate,
                     Amount = w.DriverCost - w.PaidAmount,
                     AlreadyPaid = w.PaidAmount,
+                    NormalCost = w.NormalDriverCost,
                     IsPending = w.Status == RecordStatus.Pending
                 }).ToListAsync(ct),
                 Reimbursements = fuelRows.Select(f => new SettlementReimbursementLine

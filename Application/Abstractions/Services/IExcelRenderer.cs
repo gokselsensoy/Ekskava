@@ -1,6 +1,7 @@
 namespace Application.Abstractions.Services
 {
-    public enum ExcelFormat { Text, Date, Money, UnitPrice, Number, Integer }
+    /// <summary>Flag: dolu hücre dikkat çekmesi için sarıyla boyanan metin.</summary>
+    public enum ExcelFormat { Text, Date, Money, UnitPrice, Number, Integer, Flag }
 
     /// <param name="Total">Alt satırda SUM formülüyle toplanır.</param>
     public record ExcelColumn(string Header, int Width = 14, ExcelFormat Format = ExcelFormat.Text, bool Total = false);

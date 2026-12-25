@@ -3,6 +3,7 @@ using Application.Exceptions;
 using Application.Shared.Pay;
 using Application.Shared.Security;
 using Application.Features.FuelPrices;
+using Application.Features.WorkLogs.DTOs;
 using Application.Features.WorkLogs.Services;
 using Domain.Entities;
 using Domain.Exceptions;
@@ -59,7 +60,9 @@ namespace Application.Features.WorkLogs.Commands.SubmitWorkLog
 
             // Ücret ve fatura ücreti KAYIT ANINDA kopyalanır: sonradan yapılan ücret değişiklikleri bu kaydı etkilemez.
             var pay = PaySnapshotFactory.Create(driver.GetRateAt(request.WorkDate), company);
-            var log = WorkLog.Submit(companyId, driverId, request.ToDetails(), pay, BillingTermsFactory.Create(machine, site, request.TripCount));
+            if (request.BillingUnit is { } unit) machine?.EnsureCanBill(unit);
+            var log = WorkLog.Submit(companyId, driverId, request.ToDetails(), pay, BillingTermsFactory.Create(machine, site, request.TripCount, request.BillingUnit),
+                _currentUser.IsManager() ? ((ICustomAmountsInput)request).ToCustomAmounts() : null);
             await _fuelPrices.ApplyAsync(log, company.FuelPriceProvinceCode, cancellationToken);
 
             // Patron/yöneticinin kendi girdiği kayıt onay beklemez.

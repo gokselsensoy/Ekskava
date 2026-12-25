@@ -14,6 +14,9 @@ namespace Infrastructure.Persistence.Configurations
             builder.Ignore(x => x.NextServiceAt);
             builder.Property(x => x.BillingUnit).HasDefaultValue(BillingUnit.Hour).HasSentinel((BillingUnit)0);
             builder.Property(x => x.DefaultHourlyBillingRate).HasPrecision(18, 4);
+            builder.Property(x => x.PricePerTrip).HasPrecision(18, 4);
+            builder.Property(x => x.PricePerM3).HasPrecision(18, 4);
+            builder.Property(x => x.PricePerKg).HasPrecision(18, 4);
             builder.Property(x => x.Name).IsRequired().HasMaxLength(100);
             builder.Property(x => x.PlateNumber).HasMaxLength(20);
             builder.Property(x => x.Brand).HasMaxLength(100);

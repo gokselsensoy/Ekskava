@@ -24,7 +24,8 @@ ProjectBase şablonundan türetildi (.NET 10, Clean Architecture):
 
 ## Hesaplama ve ödeme kuralları
 
-- **Birim:** kamyon sefer, m³ veya kg ile; diğer makineler saatle hesaplanır. Fiyat ve birim puantaja kayıt anında kopyalanır; tarife sonradan değişse de eski kayıt değişmez. Şantiyede sefer fiyatı varsa seferle çalışan kamyonun fiyatının yerine geçer.
+- **Birim:** kamyona sefer, m³ ve kg fiyatı ayrı ayrı girilir, puantajda hangisine göre hesaplanacağı seçilir; diğer makineler saatle hesaplanır. Fiyat ve birim puantaja kayıt anında kopyalanır; tarife sonradan değişse de eski kayıt değişmez. Şantiyede sefer fiyatı varsa seferle çalışan kamyonun fiyatının yerine geçer.
+- **Özel tutar:** yönetici puantajda müşteri ve/veya operatör için farklı bir toplam girebilir. Hesaplarda bu tutar geçerlidir; birim fiyat ve tarife değişmez, normal tutar `NormalBillingAmount` / `NormalDriverCost` alanlarında saklanır ve raporlarla Excel'de "Özel tutar (normali …)" diye gösterilir.
 - **Operatör ödemesi:** avans/hakediş ödemesi puantajlara dağıtılabilir (`WorkLogPayment`), puantaj kısmen ödenebilir. Puantaja sayılmayan kısım sonraki hesap kapatmada düşülür.
 - **Müşteri ödemesi:** `CustomerPayment`; peşinat da bir ödeme türüdür ve hakedişten düşülür. Şantiyesiz ödeme müşterinin tüm işlerine sayılır.
 - **Mazot fiyatı:** puantaja o günün pompa fiyatı yazılır. Opet'in üyelik istemeyen, resmî olmayan servisinden alınır; yalnızca il kodu ve tarih gönderilir. Kapatmak için `FuelPrices__Enabled=false`. Servis çalışmazsa kayıtlar etkilenmez, fiyat elle girilebilir.

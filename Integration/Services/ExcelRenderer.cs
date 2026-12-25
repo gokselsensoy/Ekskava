@@ -123,6 +123,7 @@ namespace Integration.Services
                 case DateOnly date: cell.SetValue(date.ToDateTime(TimeOnly.MinValue)); break;
                 default: cell.SetValue(value.ToString()); break; // metin olarak yazılır; "=" ile başlasa da formül olmaz
             }
+            if (format == ExcelFormat.Flag) cell.Style.Fill.SetBackgroundColor(XLColor.FromHtml("#FEF3C7")).Font.SetFontColor(XLColor.FromHtml("#92400E"));
             ApplyFormat(cell, value is string ? ExcelFormat.Text : format);
         }
 

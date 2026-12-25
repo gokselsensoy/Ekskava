@@ -9,7 +9,7 @@ namespace Application.Features.WorkLogs.Commands.CorrectWorkLog
     /// Sahibi/yöneticinin puantajı düzeltmesi (ör. 2 saat çalışmış ama 10 saat girmiş).
     /// Her düzeltme gerekçesiyle birlikte değişiklik geçmişine yazılır; operatörün ilk beyanı saklanır.
     /// </summary>
-    public class CorrectWorkLogCommand : WorkLogInput, ICommand
+    public class CorrectWorkLogCommand : WorkLogInput, ICommand, ICustomAmountsInput
     {
         public Guid Id { get; set; }
         public Guid DriverId { get; set; }
@@ -24,10 +24,12 @@ namespace Application.Features.WorkLogs.Commands.CorrectWorkLog
         /// <summary>Ücreti, kaydın (yeni) tarihindeki ücret tablosundan yeniden al.</summary>
         public bool RecalculatePayFromRates { get; set; }
 
-        /// <summary>Verilmezse kayıttaki birim korunur (makine/şantiye değiştiyse yeni makineninki alınır).</summary>
-        public BillingUnit? BillingUnit { get; set; }
+        /// <summary>Verilmezse kayıttaki birim fiyat korunur (makine, şantiye veya birim değiştiyse tanımlı fiyat alınır).</summary>
         public decimal? BillingHourlyRate { get; set; }
         public bool ClearBillingRate { get; set; }
+        public bool? UseCustomAmounts { get; set; }
+        public decimal? CustomBillingAmount { get; set; }
+        public decimal? CustomDriverCost { get; set; }
         /// <summary>O günün mazot fiyatını elle gir (otomatik fiyat alınamadıysa).</summary>
         public decimal? DieselPrice { get; set; }
         /// <summary>Düzeltmeyle birlikte onayla.</summary>
@@ -42,7 +44,6 @@ namespace Application.Features.WorkLogs.Commands.CorrectWorkLog
             RuleFor(x => x.Reason).NotEmpty().MaximumLength(500).WithMessage("Düzeltme gerekçesi yazılmalıdır.");
             RuleFor(x => x.PayType).NotNull().When(x => x.OverridePay).WithMessage("Ücret tipi seçilmelidir.");
             RuleFor(x => x.PayRate).NotNull().GreaterThanOrEqualTo(0).When(x => x.OverridePay).WithMessage("Ücret girilmelidir.");
-            RuleFor(x => x.BillingUnit).IsInEnum().When(x => x.BillingUnit.HasValue);
             RuleFor(x => x.DieselPrice).InclusiveBetween(0.01m, 10000).When(x => x.DieselPrice.HasValue).WithMessage("Mazot fiyatı geçersiz.");
             RuleFor(x => x.BillingHourlyRate).GreaterThanOrEqualTo(0).When(x => x.BillingHourlyRate.HasValue);
         }

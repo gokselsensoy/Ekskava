@@ -77,7 +77,7 @@ namespace Application.Features.Reports.Queries.GetOverview
                 CustomerReceivable = customers.Receivable,
                 CustomerPrepaid = customers.Prepaid,
                 DriverOwed = payroll.ClosingBalance,
-                UnpricedWorkLogs = work.Count(x => x.BillingAmount == 0),
+                UnpricedWorkLogs = work.Count(x => x.BillingAmount == 0 && x.NormalBillingAmount is null),
                 WorkLogsWithoutCustomer = work.Count(x => x.CustomerId is null),
                 PendingWorkLogs = work.Count(x => x.Status == nameof(RecordStatus.Pending)),
                 Customers = customers.Customers

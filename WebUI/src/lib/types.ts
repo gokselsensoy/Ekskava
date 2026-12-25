@@ -25,7 +25,7 @@ export interface Paged<T> { items: T[]; pageNumber: number; pageSize: number; to
 export interface PagedWithSummary<T, S> { page: Paged<T>; summary: S }
 
 export interface LookupItem { id: string; name: string }
-export interface MachineLookupItem extends LookupItem { type: string; meterType: string; currentMeterReading: number; plateNumber?: string | null; billingUnit: BillingUnit; unitPrice?: number | null }
+export interface MachineLookupItem extends LookupItem { type: string; meterType: string; currentMeterReading: number; plateNumber?: string | null; billingUnit: BillingUnit; units: BillingUnit[]; unitPrices?: Partial<Record<BillingUnit, number>> | null }
 export interface DriverLookupItem { id: string; name: string; employmentType: string; paidHourly: boolean }
 export interface SiteLookupItem extends LookupItem { customerId?: string | null; customerName?: string | null; pricePerTrip?: number | null; isActive: boolean }
 export interface Lookups { drivers: DriverLookupItem[]; machines: MachineLookupItem[]; sites: SiteLookupItem[]; allSites: SiteLookupItem[]; customers: LookupItem[] }
@@ -41,6 +41,8 @@ export interface WorkLog {
   status: RecordStatus; isCorrected: boolean
   payType: PayType; payRate?: number | null; regularHours: number; overtimeHours: number
   driverCost?: number | null; billingUnit: BillingUnit; billingHourlyRate?: number | null; billingAmount?: number | null
+  /** Doluysa tutar elle girilmiştir (özel tutar); normal hesapla çıkan tutar. */
+  normalBillingAmount?: number | null; normalDriverCost?: number | null
   customerName?: string | null; dieselPrice?: number | null
   paidAmount?: number | null; remainingAmount?: number | null; isSettled: boolean
   isPaid?: boolean | null; openAlertCount: number; createdAt: string
@@ -79,7 +81,7 @@ export interface DriverDetail extends DriverListItem { licenseInfo?: string | nu
 export interface Machine {
   id: string; name: string; type: string; plateNumber?: string | null; brand?: string | null; model?: string | null; year?: number | null
   serialNumber?: string | null; ownership: string; rentalSupplier?: string | null; rentalCostPerHour?: number | null
-  billingUnit: BillingUnit; defaultHourlyBillingRate?: number | null; meterType: string; currentMeterReading: number
+  billingUnit: BillingUnit; defaultHourlyBillingRate?: number | null; pricePerTrip?: number | null; pricePerM3?: number | null; pricePerKg?: number | null; meterType: string; currentMeterReading: number
   serviceInterval?: number | null; lastServiceMeterReading?: number | null; nextServiceAt?: number | null; remainingToService?: number | null
   inspectionExpiryDate?: string | null; insuranceExpiryDate?: string | null; notes?: string | null; isActive: boolean
 }
@@ -89,7 +91,7 @@ export interface Customer { id: string; name: string; contactName?: string | nul
 export interface Site { id: string; name: string; customerId?: string | null; customerName?: string | null; address?: string | null; status: string; startDate?: string | null; endDate?: string | null; dumpSite?: string | null; pricePerTrip?: number | null; notes?: string | null }
 
 export interface DriverPayment { id: string; driverId: string; driverName: string; date: string; type: string; amount: number; method: string; description?: string | null; settlementId?: string | null; isSettlementEntry?: boolean; allocations: { workLogId: string; date: string; machineName?: string | null; siteName?: string | null; amount: number }[]; unallocatedAmount: number }
-export interface PayableWorkLog { id: string; date: string; machineName?: string | null; siteName?: string | null; hours: number; tripCount?: number | null; cost: number; paidAmount: number; remaining: number }
+export interface PayableWorkLog { id: string; date: string; machineName?: string | null; siteName?: string | null; hours: number; tripCount?: number | null; cost: number; normalCost?: number | null; paidAmount: number; remaining: number }
 export interface WorkLogPayment { paymentId?: string | null; settlementId?: string | null; date: string; type?: string | null; method: string; amount: number; description?: string | null }
 export interface CustomerPayment { id: string; customerId: string; customerName: string; siteId?: string | null; siteName?: string | null; date: string; type: 'Payment' | 'Advance'; amount: number; method: string; description?: string | null }
 export interface CustomerPaymentSummary { count: number; totalAmount: number; advanceAmount: number }
@@ -129,12 +131,12 @@ export interface DriverBalance {
 }
 export interface DriverStatement {
   from: string; to: string; balance: DriverBalance
-  lines: { workLogId: string; date: string; machineName?: string | null; siteName?: string | null; hours: number; overtimeHours: number; tripCount?: number | null; volumeM3?: number | null; weightKg?: number | null; payType: PayType; payRate: number; cost: number; paidAmount: number; status: RecordStatus; isCorrected: boolean }[]
+  lines: { workLogId: string; date: string; machineName?: string | null; siteName?: string | null; hours: number; overtimeHours: number; tripCount?: number | null; volumeM3?: number | null; weightKg?: number | null; payType: PayType; payRate: number; cost: number; normalCost?: number | null; paidAmount: number; status: RecordStatus; isCorrected: boolean }[]
   reimbursements: { date: string; kind: string; description?: string | null; amount: number; status: RecordStatus }[]
   payments: DriverPayment[]
 }
 export interface SettlementItems {
-  workLogs: { id: string; date: string; machineName?: string | null; siteName?: string | null; hours: number; overtimeHours: number; payType: PayType; payRate: number; amount: number; alreadyPaid: number; isPending: boolean }[]
+  workLogs: { id: string; date: string; machineName?: string | null; siteName?: string | null; hours: number; overtimeHours: number; payType: PayType; payRate: number; amount: number; alreadyPaid: number; normalCost?: number | null; isPending: boolean }[]
   reimbursements: { id: string; recordType: RecordType; date: string; category?: string | null; description?: string | null; amount: number; isPending: boolean }[]
   payments: { id: string; date: string; type: string; amount: number; description?: string | null }[]
 }
@@ -175,7 +177,7 @@ export interface SiteStatement {
   lines: {
     date: string; siteName?: string | null; machineName?: string | null; machineType?: string | null; driverName: string; startTime?: string | null; endTime?: string | null
     hours: number; tripCount?: number | null; volumeM3?: number | null; weightKg?: number | null; billingUnit: BillingUnit; quantity: number
-    billingHourlyRate?: number | null; dieselPrice?: number | null; billingAmount: number; status: RecordStatus
+    billingHourlyRate?: number | null; dieselPrice?: number | null; billingAmount: number; normalBillingAmount?: number | null; status: RecordStatus
   }[]
   machineTotals: { machineName: string; hours: number; trips: number; volumeM3: number; weightKg: number; billingAmount: number }[]
   siteTotals: { siteName: string; hours: number; trips: number; volumeM3: number; weightKg: number; billingAmount: number }[]
@@ -185,7 +187,7 @@ export interface SiteStatement {
 }
 export interface WorkLine {
   id: string; date: string; driverName: string; machineName?: string | null; siteName?: string | null; customerName?: string | null
-  hours: number; tripCount?: number | null; billingUnit: BillingUnit; quantity: number; unitPrice?: number | null; billingAmount: number; cost: number; paidAmount: number; status: RecordStatus
+  hours: number; tripCount?: number | null; billingUnit: BillingUnit; quantity: number; unitPrice?: number | null; billingAmount: number; normalBillingAmount?: number | null; cost: number; normalCost?: number | null; paidAmount: number; status: RecordStatus
 }
 export interface MachineStatement {
   summary: MachineReportItem; lines: WorkLine[]

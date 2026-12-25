@@ -20,4 +20,10 @@ namespace Domain.ValueObjects
 
     /// <summary>Müşteriye fatura koşulu: birim ve birim fiyat (kayıt anında puantaja kopyalanır).</summary>
     public record BillingTerms(Domain.Enums.BillingUnit Unit, decimal? UnitPrice);
+
+    /// <summary>Patronun bu iş için elle belirlediği TOPLAM tutarlar. Null olan taraf normal hesaplanır.</summary>
+    public record CustomAmounts(decimal? Billing, decimal? DriverCost)
+    {
+        public static readonly CustomAmounts None = new(null, null);
+    }
 }

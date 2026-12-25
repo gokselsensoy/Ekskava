@@ -33,7 +33,7 @@ namespace Application.Features.Reports.Queries.GetSiteStatement
                 Date = w.Date, SiteName = w.SiteName, MachineName = w.MachineName, MachineType = w.MachineType, DriverName = w.DriverName,
                 StartTime = w.StartTime, EndTime = w.EndTime, Hours = w.Hours, TripCount = w.TripCount, VolumeM3 = w.VolumeM3, WeightKg = w.WeightKg,
                 BillingUnit = w.BillingUnit, Quantity = w.Quantity, BillingHourlyRate = w.UnitPrice, DieselPrice = w.DieselPrice,
-                BillingAmount = w.BillingAmount, Status = w.Status
+                BillingAmount = w.BillingAmount, NormalBillingAmount = w.NormalBillingAmount, Status = w.Status
             }).ToList();
 
             dto.From = request.From;

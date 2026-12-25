@@ -1,3 +1,4 @@
+using Domain.Enums;
 using Domain.ValueObjects;
 
 namespace Application.Features.WorkLogs.DTOs
@@ -20,9 +21,27 @@ namespace Application.Features.WorkLogs.DTOs
         public decimal? VolumeM3 { get; set; }
         public decimal? WeightKg { get; set; }
         public string? Notes { get; set; }
+        /// <summary>Müşteriye neye göre hesaplanacak (kamyonda sefer / m³ / kg). Verilmezse makinenin varsayılanı kullanılır.</summary>
+        public BillingUnit? BillingUnit { get; set; }
 
         public WorkLogDetails ToDetails() => new(MachineId, SiteId, WorkDate, StartTime, EndTime, BreakMinutes,
             WorkedHours, MeterStart, MeterEnd, TripCount, VolumeM3, Notes, ExternalMachine, WeightKg);
+    }
+
+    /// <summary>"Farklı tutar gireceğim": bu iş için elle belirlenen toplam tutarlar (yalnızca yönetici).</summary>
+    public interface ICustomAmountsInput
+    {
+        /// <summary>true: verilen tutarlar geçerli; false: normal hesaba dön; null: kayıttaki neyse kalsın.</summary>
+        bool? UseCustomAmounts { get; }
+        decimal? CustomBillingAmount { get; }
+        decimal? CustomDriverCost { get; }
+
+        CustomAmounts? ToCustomAmounts() => UseCustomAmounts switch
+        {
+            true => new CustomAmounts(CustomBillingAmount, CustomDriverCost),
+            false => CustomAmounts.None,
+            _ => null
+        };
     }
 
     public class WorkLogDto
@@ -59,6 +78,9 @@ namespace Application.Features.WorkLogs.DTOs
         /// <summary>Müşteriye birim fiyat (BillingUnit başına).</summary>
         public decimal? BillingHourlyRate { get; set; }
         public decimal? BillingAmount { get; set; }
+        /// <summary>Doluysa tutar elle girilmiştir (özel tutar); normal hesapla çıkan tutar.</summary>
+        public decimal? NormalBillingAmount { get; set; }
+        public decimal? NormalDriverCost { get; set; }
         /// <summary>Operatöre ödendi mi? (kazanç gizliyse operatöre null döner)</summary>
         public bool? IsPaid { get; set; }
         /// <summary>Operatöre bu puantaj için ödenen toplam (hesap kapatma dahil).</summary>

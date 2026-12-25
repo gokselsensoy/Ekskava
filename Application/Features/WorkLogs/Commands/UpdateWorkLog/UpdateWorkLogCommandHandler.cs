@@ -50,9 +50,12 @@ namespace Application.Features.WorkLogs.Commands.UpdateWorkLog
                 var driver = await _driverRepository.GetByIdAsync(driverId, cancellationToken) ?? throw new NotFoundException(nameof(Driver), driverId);
                 driver.EnsureCanUseExternalMachine(request.ExternalMachine);
             }
-            // Makine/şantiye değiştiyse fiyat da onunkine döner; değişmediyse kayıt anındaki fiyat korunur.
-            var billing = machine is null || machine.Id != log.MachineId || request.SiteId != log.SiteId
-                ? BillingTermsFactory.Create(machine, site, request.TripCount) : null;
+            // Makine, şantiye veya hesap birimi değiştiyse fiyat da onunkine döner; değişmediyse kayıt anındaki fiyat korunur.
+            var sameMachine = machine is not null && machine.Id == log.MachineId;
+            var unit = request.BillingUnit ?? (sameMachine ? log.BillingUnit : null);
+            if (request.BillingUnit is { } chosen && (!sameMachine || chosen != log.BillingUnit)) machine?.EnsureCanBill(chosen);
+            var billing = !sameMachine || request.SiteId != log.SiteId || unit != log.BillingUnit
+                ? BillingTermsFactory.Create(machine, site, request.TripCount, unit) : null;
             log.UpdateByDriver(driverId, request.ToDetails(), billing);
             var company = await _companyRepository.GetByIdAsync(log.CompanyId, cancellationToken) ?? throw new NotFoundException(nameof(Company), log.CompanyId);
             await _fuelPrices.ApplyAsync(log, company.FuelPriceProvinceCode, cancellationToken);

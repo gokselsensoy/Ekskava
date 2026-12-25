@@ -6,6 +6,7 @@ import { useAction, useLookups } from '../lib/hooks'
 import { dateTr, hours, L, num, numStr, options, parseNum, tl, todayIso } from '../lib/format'
 import type { DriverPayment, PayableWorkLog } from '../lib/types'
 import { Button, confirmAction, cx, Field, FormSection, Input, NumInput, Select, Sheet, Spinner, Textarea } from './ui'
+import { CustomNote } from './CustomAmount'
 import { toast } from './toast'
 
 const canAllocate = (type: string) => type === 'Advance' || type === 'Salary'
@@ -100,6 +101,7 @@ export function PaymentForm({ p, defaultDriverId, workLogId, onClose }: { p?: Dr
                         </span>
                         <span className="tabular shrink-0 text-right text-sm">
                           <span className="block font-semibold">{tl(l.remaining)}</span>
+                          <CustomNote normal={l.normalCost} />
                           {on ? <span className={cx('block text-xs', alloc[l.id] < l.remaining ? 'text-amber-700' : 'text-emerald-700')}>{alloc[l.id] < l.remaining ? `${tl(alloc[l.id])} ödeniyor` : 'tamamı ödeniyor'}</span>
                             : l.paidAmount > 0 && <span className="block text-xs text-stone-500">{tl(l.paidAmount)} ödenmiş</span>}
                         </span>

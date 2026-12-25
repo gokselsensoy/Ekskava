@@ -25,7 +25,8 @@ def log(i): return get('/worklogs/'+i)
 P='from=2026-12-01&to=2026-12-20'
 
 # --- makine birimleri ---
-def machine(name,type_,unit,price,meter='Odometer'): return {'name':name,'type':type_,'ownership':'Owned','meterType':meter,'currentMeterReading':0,'billingUnit':unit,'defaultHourlyBillingRate':price}
+PRICE={'Hour':'defaultHourlyBillingRate','Trip':'pricePerTrip','CubicMeter':'pricePerM3','Kilogram':'pricePerKg'}
+def machine(name,type_,unit,price,meter='Odometer',**more): return {'name':name,'type':type_,'ownership':'Owned','meterType':meter,'currentMeterReading':0,PRICE[unit]:price,**more}
 bad('POST','/machines',machine('K','DumpTruck','Hour',100),'kamyon saatlik olamaz')
 bad('POST','/machines',machine('K','Excavator','Trip',100),'kepçe seferlik olamaz')
 kepce=post('/machines',machine('Kepçe','Excavator','Hour',2000,'HourMeter'))
@@ -106,21 +107,57 @@ def excel(q):
     return names,xml,h.get('Content-Disposition','')
 def has(xml,v): return re.search(r'<(?:x:)?v>'+re.escape(str(v))+r'(?:\.0+)?</',xml) is not None
 n,x,h=excel('kind=Overview'); ok(len(n)==9 and has(x,total) and 'SUM(' in x,'genel özet: '+', '.join(n))
-n,x,h=excel('kind=Payroll'); ok(n==['Özet','Puantajlar','Ödemeler'] and 'Ali Saatlik' in x and 'Veli Yevmiye' in x,'toplu operatör dosyası')
+n,x,h=excel('kind=Payroll'); ok(n[0]=='Özet' and n[-2:]==['Puantajlar','Ödemeler'] and {'Ali Saatlik','Veli Yevmiye'}<=set(n) and x.count('hesap dökümü')==len(n)-3 and 'Ali Saatlik' in x and 'Veli Yevmiye' in x,'toplu operatör dosyası')
 n,x,h=excel(f'kind=Driver&driverId={yevmiye}'); ok('BU TARİHLER İÇİNDE TOPLAM ÖDENEN' in x and has(x,12000) and 'Ali Saatlik' not in x and 'Veli-Yevmiye' in h,'tek operatör: '+h)
 n,x,h=excel(f'kind=Statement&customerId={cust}'); ok('Peşinat' in x and 'Sahil Şantiye' in x and has(x,total-35000) and 'Operatör ücreti' not in x and has(x,'55.5'),'müşteri hakedişi: peşinat, mazot fiyatı var; operatör ücreti yok')
 n,x,h=excel(f'kind=Statement&siteId={site2}&hideDriverNames=true'); ok('Veli Yevmiye' not in x and 'Merkez Şantiye' not in x,'şantiye hakedişi, operatör adı gizli')
 for q in ('kind=Machines',f'kind=Machine&machineId={kSefer}','kind=Sites','kind=Customers'): n,x,h=excel(q); ok(len(n)>=2,q.split('&')[0]+': '+', '.join(n))
 s,_,_=raw('GET',f'/reports/excel?{P}&kind=Driver',tok=T); ok(s==400,'operatör seçilmeden dosya verilmez')
 s,b,_=raw('GET','/reports/excel?from=2020-01-01&to=2020-01-31&kind=Overview',tok=T); ok(s==200,'kayıtsız dönem de açılır')
+# --- çok fiyatlı kamyon: puantajda birim seçimi ---
+coklu=post('/machines',machine('Çok Fiyatlı','DumpTruck','Trip',1000,pricePerKg=0.5)); mm=next(m for m in get('/company/lookups')['machines'] if m['id']==coklu)
+ok(mm['unitPrices']=={'Trip':1000,'Kilogram':0.5} and mm['units']==['Trip','CubicMeter','Kilogram'],'yönetici üç birimi ve girilen fiyatları görür')
+oz=drv('Özel Operatör','Hourly',500); PO='from=2026-12-01&to=2026-12-20'
+a=post('/worklogs',wl(oz,coklu,8,workedHours=8,tripCount=4,weightKg=3000)); x=log(a); ok(x['billingUnit']=='Trip' and x['billingAmount']==4000,'birim seçilmezse ilk fiyatlı birim: 4 sefer × 1.000')
+b=post('/worklogs',wl(oz,coklu,9,workedHours=8,weightKg=3000,billingUnit='Kilogram')); x=log(b); ok(x['billingUnit']=='Kilogram' and x['billingAmount']==1500,'kg seçilince 3.000 × 0,5')
+bad('POST','/worklogs',wl(oz,coklu,9,workedHours=8,billingUnit='Hour'),'kamyonda saat birimi seçilemez'); bad('POST','/worklogs',wl(oz,kepce,9,workedHours=8,tripCount=2,billingUnit='Trip'),'kepçede sefer birimi seçilemez')
+bad('POST','/worklogs',wl(oz,coklu,9,workedHours=8,tripCount=3,billingUnit='Kilogram'),'kg seçilip kg girilmemiş')
+s,_=req('PUT',f'/worklogs/{b}/correct',{**wl(oz,coklu,9,workedHours=8,weightKg=3000,tripCount=2),'billingUnit':'Trip','reason':'Seferle anlaşıldı'},T); x=log(b); ok(s==204 and x['billingUnit']=='Trip' and x['billingHourlyRate']==1000 and x['billingAmount']==2000,'düzeltmede birim değişince o birimin fiyatı gelir')
+# --- özel tutar ---
+pp=get(f'/worklogs/pay-preview?driverId={oz}&workDate=2026-12-10&hours=8'); ok(pp['cost']==4000 and pp['payRate']==500,'formda operatörün normal ücreti')
+c=post('/worklogs',{**wl(oz,kepce,10,workedHours=8),'useCustomAmounts':True,'customBillingAmount':32000,'customDriverCost':2000}); x=log(c)
+ok((x['billingAmount'],x['normalBillingAmount'],x['billingHourlyRate'])==(32000,16000,2000) and (x['driverCost'],x['normalDriverCost'],x['payRate'])==(2000,4000,500),'özel tutar geçerli, birim fiyat ve tarife aynı')
+d=post('/worklogs',{**wl(oz,kepce,11,workedHours=8),'useCustomAmounts':True,'customDriverCost':8000}); x=log(d); ok(x['driverCost']==8000 and x['billingAmount']==16000 and x['normalBillingAmount'] is None,'yalnızca operatöre özel tutar')
+bad('POST','/worklogs',{**wl(oz,kepce,12,workedHours=8),'useCustomAmounts':True},'tik var tutar yok'); bad('POST','/worklogs',{**wl(oz,kepce,12,workedHours=8),'useCustomAmounts':True,'customBillingAmount':-1},'eksi tutar')
+s,_=req('PUT',f'/worklogs/{c}/correct',{**wl(oz,kepce,10,workedHours=10),'reason':'Saat'},T); x=log(c); ok((x['billingAmount'],x['normalBillingAmount'],x['driverCost'],x['normalDriverCost'])==(32000,20000,2000,5000),'saat düzelince özel tutar korunur, normali yenilenir')
+rv=get(f'/records/WorkLog/{d}/revisions') ; s,_=req('PUT',f'/worklogs/{d}/correct',{**wl(oz,kepce,11,workedHours=8),'useCustomAmounts':False,'reason':'Vazgeçildi'},T); x=log(d); ok(x['driverCost']==4000 and x['normalDriverCost'] is None and len(get(f'/records/WorkLog/{d}/revisions'))==len(rv)+1,'özel tutar kaldırılınca tarifeye döner, geçmişe yazılır')
+post('/driverpayments',pay(oz,1500,[(c,1500)],day=12)); s,_=req('PUT',f'/worklogs/{c}/correct',{**wl(oz,kepce,10,workedHours=10),'useCustomAmounts':True,'customBillingAmount':32000,'customDriverCost':1000,'reason':'x'},T); ok(s==400,'özel tutar ödenenin altına inemez')
+bad('POST','/driverpayments',pay(oz,1000,[(c,1000)]),'özel tutardan fazlası ödenemez')
+due=get(f'/settlements/due/{oz}?{PO}'); l=next(i for i in due['items']['workLogs'] if i['id']==c); ok(l['amount']==500 and l['normalCost']==5000,'hesap kapatmada kalan özel tutara göre')
+op=get(f'/driverpayments/open-worklogs?driverId={oz}'); ok(next(i for i in op if i['id']==c)['normalCost']==5000,'ödeme listesinde işaretli')
+ds=get(f'/reports/driver-statement?driverId={oz}&{PO}'); ok(ds['balance']['workEarnings']==4000+4000+2000+4000 and [i['normalCost'] for i in ds['lines']].count(5000)==1,'operatör ekstresi özel tutarla: '+str(ds['balance']['workEarnings']))
+st=get(f'/reports/site-statement?customerId={cust}&{PO}'); ok([i['billingAmount'] for i in st['lines'] if i['normalBillingAmount']==20000]==[32000],'müşteri dökümünde özel tutar')
+n,x,h=excel(f'kind=Driver&driverId={oz}'); ok('Özel tutar (normali 5.000 ₺)' in x and '20.000' not in x and has(x,500),'operatör dosyasında bildirim var, saatlik ücret aynı')
+n,x,h=excel(f'kind=Statement&customerId={cust}'); ok('Özel tutar (normali 20.000 ₺)' in x and '5.000 ₺' not in x and has(x,32000),'müşteri dosyasında yalnızca müşteri tarafı')
+n,x,h=excel(f'kind=Machine&machineId={kepce}'); ok('Özel tutar (normali 20.000 ₺)' in x and 'Özel tutar (normali 5.000 ₺)' in x,'makine dosyasında iki taraf')
+post('/drivers',{'fullName':'Ali Saatlik','employmentType':'Employee'}); u=drv("Çok/Uzun: İsimli [Operatör] O'Neil Karabasmazoğlu",'Daily',100); u2=drv('ali saatlik','Daily',100)
+for i in (u,u2): post('/worklogs',wl(i,kepce,13,workedHours=1))
+n,x,h=excel('kind=Payroll'); ok(all(len(i)<=31 for i in n) and len({i.lower() for i in n})==len(n) and 'Özel Operatör' in n and 'Özel tutar (normali 5.000 ₺)' in x,'aynı/uzun isimli operatörlere ayrı sayfa: '+', '.join(n))
 # --- operatör gözünden ---
 op=post('/drivers',{'fullName':'Can Operatör','employmentType':'Employee','account':{'email':f'can{stamp}@test.local','username':'can'+stamp[-7:],'password':'Test1234!'}})
-post('/worklogs',wl(op,kepce,7,workedHours=8))
+ow=post('/worklogs',{**wl(op,kepce,7,workedHours=8),'useCustomAmounts':True,'customBillingAmount':777})
+req('PUT',f'/worklogs/{ow}/correct',{**wl(op,kepce,7,workedHours=9),'billingHourlyRate':2500,'reason':'Saat'},T)
 s,j=req('POST','/auth/login',{'login':'can'+stamp[-7:],'password':'Test1234!'}); D=j['token']
-s,r=req('GET','/worklogs',tok=D); i=r['page']['items'][0]; ok(i['customerName'] is None and i['billingHourlyRate'] is None and i['billingAmount'] is None,'operatör müşteri fiyatını görmez')
-s,r=req('GET','/company/lookups',tok=D); ok(all(m['unitPrice'] is None for m in r['machines']) and all(x['customerId'] is None and x['pricePerTrip'] is None for x in r['sites']) and not r['allSites'] and any(m['billingUnit']=='Trip' for m in r['machines']),'operatör listesinde fiyat/müşteri yok, birim var')
+s,r=req('GET','/worklogs',tok=D); i=r['page']['items'][0]; ok(i['customerName'] is None and i['billingHourlyRate'] is None and i['billingAmount'] is None and i['normalBillingAmount'] is None,'operatör müşteri fiyatını görmez')
+s,r=req('GET','/company/lookups',tok=D); ok(all(m['unitPrices'] is None for m in r['machines']) and all(x['customerId'] is None and x['pricePerTrip'] is None for x in r['sites']) and not r['allSites'] and any(m['billingUnit']=='Trip' for m in r['machines']),'operatör listesinde fiyat/müşteri yok, birim var')
 codes=[raw(m,p,b,D)[0] for m,p,b in (('GET',f'/reports/overview?{P}',None),('GET',f'/reports/excel?{P}&kind=Payroll',None),('GET','/customerpayments',None),('POST','/customerpayments',cp(1)),('GET',f'/driverpayments/open-worklogs?driverId={saatlik}',None),('GET',f'/worklogs/{w1}/payments',None),('GET',f'/reports/customers?{P}',None),('POST','/sites',{'name':'x','status':'Active'}))]
 ok(all(c==403 for c in codes),'operatöre kapalı uçlar 403: '+str(codes))
+s,r=req('GET',f'/records/WorkLog/{ow}/revisions',tok=D); f=[c['field'] for v in r for c in v['changes']]; ok('Çalışma saati' in f and not any(c.startswith('Fatura') for c in f),'operatör geçmişte müşteri tutarını görmez: '+str(f))
+um=next(m for m in req('GET','/company/lookups',tok=D)[1]['machines'] if m['id']==coklu); ok(um['units']==['Trip','Kilogram'],'operatöre yalnızca fiyatı girilmiş birimler sunulur')
+s,oi=req('POST','/worklogs',{'machineId':coklu,'workDate':'2026-12-14','weightKg':1000,'billingUnit':'Kilogram','useCustomAmounts':True,'customDriverCost':99999,'customBillingAmount':1},D); x=log(oi); ok(s==200 and x['billingAmount']==500 and x['normalDriverCost'] is None and x['normalBillingAmount'] is None,'operatör birim seçer ama özel tutar giremez')
+s,_=req('PUT','/worklogs/'+oi,{'machineId':coklu,'workDate':'2026-12-14','weightKg':1000,'tripCount':3,'billingUnit':'Trip'},D); ok(s==204 and log(oi)['billingAmount']==3000,'operatör birimi değiştirince fiyat da değişir')
+req('PUT',f'/worklogs/{oi}/correct',{**wl(op,coklu,14,tripCount=3),'siteId':None,'useCustomAmounts':True,'customBillingAmount':9000,'reason':'x'},T); s,_=req('PUT','/worklogs/'+oi,{'machineId':coklu,'workDate':'2026-12-14','tripCount':5},D); x=log(oi); ok(s==204 and x['billingAmount']==9000 and x['normalBillingAmount']==5000,'operatör düzenlese de patronun özel tutarı korunur')
+ok(raw('GET',f'/worklogs/pay-preview?driverId={oz}&workDate=2026-12-10&hours=8',None,D)[0]==403,'ücret önizlemesi operatöre kapalı')
 # --- başka şirket ---
 s,j=req('POST','/auth/register',{'companyName':'Rakip','fullName':'Rakip Patron','email':f'rakip{stamp}@test.local','password':'Test1234!'}); T2=j['token']
 codes=[raw(m,p,b,T2)[0] for m,p,b in (('GET',f'/reports/site-statement?customerId={cust}&{P}',None),('GET',f'/reports/excel?{P}&kind=Statement&customerId={cust}',None),('GET',f'/reports/machine-statement?machineId={kepce}&{P}',None),('DELETE','/customerpayments/'+c1,None),('POST','/customerpayments',cp(1)))]

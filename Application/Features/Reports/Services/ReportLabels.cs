@@ -3,6 +3,7 @@ namespace Application.Features.Reports.Services
     /// <summary>Excel çıktısındaki Türkçe karşılıklar (arayüzdeki etiketlerle aynı).</summary>
     internal static class ReportLabels
     {
+        private static readonly System.Globalization.NumberFormatInfo Tr = new() { NumberDecimalSeparator = ",", NumberGroupSeparator = "." };
         private static readonly Dictionary<string, string> Methods = new()
         {
             ["CompanyCard"] = "Şirket kartı", ["StationAccount"] = "İstasyon cari hesap", ["Cash"] = "Nakit (kasadan)",
@@ -37,6 +38,10 @@ namespace Application.Features.Reports.Services
         public static string Maintenance(string key) => Maintenances.GetValueOrDefault(key, key);
         public static string CustomerPayment(string key) => key == "Advance" ? "Peşinat" : "Ödeme";
         public static string Of(string key) => Others.GetValueOrDefault(key, key);
+
+        /// <summary>Tutar birim fiyat/tarife yerine elle girildiyse kısa açıklama; değilse boş.</summary>
+        public static string? CustomAmount(decimal? normal) =>
+            normal is { } n ? $"Özel tutar (normali {n.ToString("#,##0.##", Tr)} ₺)" : null;
 
         public static string PaidStatus(decimal cost, decimal paid) =>
             cost <= 0 ? "" : paid >= cost ? "Ödendi" : paid > 0 ? "Kısmen ödendi" : "Ödenmedi";

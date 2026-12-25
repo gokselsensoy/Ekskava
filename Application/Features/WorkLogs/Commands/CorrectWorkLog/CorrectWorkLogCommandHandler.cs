@@ -3,6 +3,7 @@ using Application.Exceptions;
 using Application.Shared.Pay;
 using Application.Shared.Security;
 using Application.Features.FuelPrices;
+using Application.Features.WorkLogs.DTOs;
 using Application.Features.WorkLogs.Services;
 using Domain.Entities;
 using Domain.Repositories;
@@ -58,11 +59,14 @@ namespace Application.Features.WorkLogs.Commands.CorrectWorkLog
             else if (r.RecalculatePayFromRates || driver.Id != log.DriverId || r.WorkDate != log.WorkDate)
                 pay = PaySnapshotFactory.Create(driver.GetRateAt(r.WorkDate), company);
 
-            var billing = r.MachineId != log.MachineId || r.SiteId != log.SiteId
-                ? BillingTermsFactory.Create(machine, site, r.TripCount) : new BillingTerms(log.BillingUnit, log.BillingHourlyRate);
-            billing = new BillingTerms(r.BillingUnit ?? billing.Unit, r.ClearBillingRate ? null : r.BillingHourlyRate ?? billing.UnitPrice);
+            var sameMachine = r.MachineId == log.MachineId;
+            var billing = !sameMachine || r.SiteId != log.SiteId || (r.BillingUnit ?? log.BillingUnit) != log.BillingUnit
+                ? BillingTermsFactory.Create(machine, site, r.TripCount, r.BillingUnit ?? (sameMachine ? log.BillingUnit : null)) : new BillingTerms(log.BillingUnit, log.BillingHourlyRate);
+            var unit = r.BillingUnit ?? billing.Unit;
+            var definedPrice = unit == billing.Unit ? billing.UnitPrice : null;
+            billing = new BillingTerms(unit, r.ClearBillingRate ? null : r.BillingHourlyRate ?? definedPrice);
 
-            log.Correct(driver.Id, r.ToDetails(), pay, billing, r.Reason, payIsManual: r.OverridePay, dieselPrice: r.DieselPrice);
+            log.Correct(driver.Id, r.ToDetails(), pay, billing, r.Reason, payIsManual: r.OverridePay, dieselPrice: r.DieselPrice, custom: ((ICustomAmountsInput)r).ToCustomAmounts());
             await _fuelPrices.ApplyAsync(log, company.FuelPriceProvinceCode, cancellationToken);
             if (r.Approve) log.Approve(_currentUser.UserId);
 

@@ -100,6 +100,7 @@ namespace Infrastructure.Persistence.QueryRepositories
                     PayType = w.Pay.PayType.ToString(),
                     PayRate = w.Pay.Rate,
                     Cost = w.DriverCost,
+                    NormalCost = w.NormalDriverCost,
                     Status = w.Status.ToString(),
                     IsCorrected = w.IsCorrected
                 }).ToListAsync(ct);
@@ -333,6 +334,8 @@ namespace Infrastructure.Persistence.QueryRepositories
                 BillingUnit = x.w.BillingUnit.ToString(),
                 UnitPrice = x.w.BillingHourlyRate,
                 BillingAmount = x.w.BillingAmount,
+                NormalBillingAmount = x.w.NormalBillingAmount,
+                NormalCost = x.w.NormalDriverCost,
                 DieselPrice = x.w.DieselPrice,
                 PayType = x.w.Pay.PayType.ToString(),
                 PayRate = x.w.Pay.Rate,

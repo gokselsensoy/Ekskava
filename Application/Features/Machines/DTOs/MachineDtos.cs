@@ -14,8 +14,11 @@ namespace Application.Features.Machines.DTOs
         public string? RentalSupplier { get; set; }
         public decimal? RentalCostPerHour { get; set; }
         public string BillingUnit { get; set; } = default!;
-        /// <summary>Birim fiyat (BillingUnit başına).</summary>
+        /// <summary>Müşteriye saat fiyatı.</summary>
         public decimal? DefaultHourlyBillingRate { get; set; }
+        public decimal? PricePerTrip { get; set; }
+        public decimal? PricePerM3 { get; set; }
+        public decimal? PricePerKg { get; set; }
         public string MeterType { get; set; } = default!;
         public decimal CurrentMeterReading { get; set; }
         public decimal? ServiceInterval { get; set; }

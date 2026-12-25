@@ -1,4 +1,4 @@
-import { useContext, useState } from 'react'
+import { Fragment, useContext, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Plus, Trash2, Wrench, Pencil, UserCheck } from 'lucide-react'
@@ -387,7 +387,7 @@ function MachineList() {
         <Button onClick={() => setForm({})}><Plus className="size-4" /> Makine ekle</Button>
       </div>
       {q.isLoading ? <Spinner /> : q.error ? <ErrorBox error={q.error} /> : !q.data!.items.length ? <Empty text="Henüz makine yok." /> : (
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
           {q.data!.items.map((m) => {
             const due = m.remainingToService != null && m.remainingToService <= 25
             return (
@@ -402,8 +402,10 @@ function MachineList() {
                 <div className="mt-2 grid grid-cols-2 gap-1 text-sm">
                   <span className="text-stone-500">Sayaç</span><span className="tabular text-right">{num(m.currentMeterReading)} {L.meterUnit[m.meterType]}</span>
                   {m.nextServiceAt != null && <><span className="text-stone-500">Sonraki bakım</span><span className={`tabular text-right ${due ? 'font-semibold text-red-600' : ''}`}>{num(m.nextServiceAt)} ({num(m.remainingToService)} kaldı)</span></>}
-                  {m.defaultHourlyBillingRate != null && <><span className="text-stone-500">Müşteri fiyatı</span><span className="tabular text-right">{unitPrice(m.defaultHourlyBillingRate)}/{L.billingShort[m.billingUnit]}</span></>}
-                  {m.type === 'DumpTruck' && m.billingUnit === 'Hour' && <span className="col-span-2 mt-1 rounded-[8px] bg-amber-50 px-2 py-1 text-xs text-amber-700">Hesaplama birimi seçilmemiş. Düzenle'ye basıp sefer, m³ veya kg seçin.</span>}
+                  {([['Hour', m.type === 'DumpTruck' ? null : m.defaultHourlyBillingRate], ['Trip', m.pricePerTrip], ['CubicMeter', m.pricePerM3], ['Kilogram', m.pricePerKg]] as const).filter(([, p]) => p != null).map(([u, p], i) => (
+                    <Fragment key={u}><span className="text-stone-500">{i === 0 ? 'Müşteri fiyatı' : ''}</span><span className="tabular text-right">{unitPrice(p)}/{L.billingShort[u]}</span></Fragment>
+                  ))}
+                  {m.type === 'DumpTruck' && m.pricePerTrip == null && m.pricePerM3 == null && m.pricePerKg == null && <span className="col-span-2 mt-1 rounded-[8px] bg-amber-50 px-2 py-1 text-xs text-amber-700">Müşteri fiyatı girilmemiş. Düzenle'ye basıp sefer, m³ veya kg fiyatını yazın.</span>}
                   {m.inspectionExpiryDate && <><span className="text-stone-500">Muayene</span><span className={`text-right ${m.inspectionExpiryDate < todayIso() ? 'text-red-600' : ''}`}>{dateTr(m.inspectionExpiryDate)}</span></>}
                   {m.insuranceExpiryDate && <><span className="text-stone-500">Sigorta</span><span className={`text-right ${m.insuranceExpiryDate < todayIso() ? 'text-red-600' : ''}`}>{dateTr(m.insuranceExpiryDate)}</span></>}
                 </div>
@@ -426,7 +428,7 @@ function MachineForm({ machine, onClose }: { machine?: Machine; onClose: () => v
   const [f, setF] = useState({
     name: machine?.name ?? '', type: machine?.type ?? 'Excavator', plateNumber: machine?.plateNumber ?? '', brand: machine?.brand ?? '',
     model: machine?.model ?? '', year: machine?.year?.toString() ?? '', serialNumber: machine?.serialNumber ?? '',
-    billingUnit: machine?.billingUnit as string ?? 'Hour', ownership: machine?.ownership ?? 'Owned', rentalSupplier: machine?.rentalSupplier ?? '', rentalCostPerHour: numStr(machine?.rentalCostPerHour),
+    pricePerTrip: numStr(machine?.pricePerTrip), pricePerM3: numStr(machine?.pricePerM3), pricePerKg: numStr(machine?.pricePerKg), ownership: machine?.ownership ?? 'Owned', rentalSupplier: machine?.rentalSupplier ?? '', rentalCostPerHour: numStr(machine?.rentalCostPerHour),
     defaultHourlyBillingRate: numStr(machine?.defaultHourlyBillingRate), meterType: machine?.meterType ?? 'HourMeter',
     currentMeterReading: numStr(machine?.currentMeterReading ?? 0), serviceInterval: numStr(machine?.serviceInterval ?? 250),
     lastServiceMeterReading: numStr(machine?.lastServiceMeterReading), inspectionExpiryDate: machine?.inspectionExpiryDate ?? '',
@@ -434,17 +436,17 @@ function MachineForm({ machine, onClose }: { machine?: Machine; onClose: () => v
   })
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((s) => ({ ...s, [k]: e.target.value }))
   const isTruck = f.type === 'DumpTruck'
-  const unitMissing = isTruck && f.billingUnit === 'Hour' // kamyon saatle hesaplanmaz; seçim bekleniyor
-  /** Birim değişince eski birimin fiyatı geçersizdir, yeniden girilir. */
-  const setUnit = (unit: string) => setF((s) => (s.billingUnit === unit ? s : { ...s, billingUnit: unit, defaultHourlyBillingRate: '' }))
   const setType = (type: string) => {
     const truck = type === 'DumpTruck'
-    if (truck !== isTruck) setF((s) => ({ ...s, type, billingUnit: truck ? 'Trip' : 'Hour', defaultHourlyBillingRate: '', meterType: truck ? 'Odometer' : 'HourMeter', serviceInterval: truck ? '' : '250' }))
+    if (truck !== isTruck) setF((s) => ({ ...s, type, meterType: truck ? 'Odometer' : 'HourMeter', serviceInterval: truck ? '' : '250' }))
     else setF((s) => ({ ...s, type }))
   }
   const save = useAction(async () => {
     const body = {
-      ...f, year: parseNum(f.year), rentalCostPerHour: parseNum(f.rentalCostPerHour), defaultHourlyBillingRate: parseNum(f.defaultHourlyBillingRate),
+      ...f, year: parseNum(f.year), rentalCostPerHour: parseNum(f.rentalCostPerHour), 
+      // Kamyonda saat fiyatı, diğer makinelerde sefer/m³/kg fiyatı olmaz.
+      defaultHourlyBillingRate: isTruck ? null : parseNum(f.defaultHourlyBillingRate),
+      pricePerTrip: isTruck ? parseNum(f.pricePerTrip) : null, pricePerM3: isTruck ? parseNum(f.pricePerM3) : null, pricePerKg: isTruck ? parseNum(f.pricePerKg) : null,
       currentMeterReading: parseNum(f.currentMeterReading) ?? 0, serviceInterval: parseNum(f.serviceInterval), lastServiceMeterReading: parseNum(f.lastServiceMeterReading),
       plateNumber: f.plateNumber || null, brand: f.brand || null, model: f.model || null, serialNumber: f.serialNumber || null,
       rentalSupplier: f.rentalSupplier || null, inspectionExpiryDate: f.inspectionExpiryDate || null, insuranceExpiryDate: f.insuranceExpiryDate || null, notes: f.notes || null,
@@ -455,7 +457,7 @@ function MachineForm({ machine, onClose }: { machine?: Machine; onClose: () => v
   return (
     <Sheet open onClose={onClose} title={machine ? 'Makineyi düzenle' : 'Makine ekle'} description="Fatura fiyatı, bakım aralığı ve belge tarihleri raporlarda ve uyarılarda kullanılır." wide
       footer={<div className="flex gap-2">
-        <Button className="flex-1" size="lg" loading={save.isPending} onClick={() => (!f.name.trim() ? toast.error('Makinenin adını yazın') : unitMissing ? toast.error('Kamyon için sefer, metreküp veya kilogram seçin') : save.mutate(undefined))}>Kaydet</Button>
+        <Button className="flex-1" size="lg" loading={save.isPending} onClick={() => (!f.name.trim() ? toast.error('Makinenin adını yazın') : save.mutate(undefined))}>Kaydet</Button>
         {machine && <Button variant="ghost" className="text-red-600" onClick={() => confirmAction('Makine silinsin mi?') && del.mutate(undefined)}><Trash2 className="size-4" /></Button>}
       </div>}>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -471,21 +473,22 @@ function MachineForm({ machine, onClose }: { machine?: Machine; onClose: () => v
           <Field label="Kiralanan firma"><Input value={f.rentalSupplier} onChange={set('rentalSupplier')} /></Field>
           <Field label="Kira saat ücreti (TL)"><NumInput value={f.rentalCostPerHour} onChange={set('rentalCostPerHour')} /></Field>
         </>}
-        <div className="col-span-2 grid gap-3 rounded-[14px] border border-stone-200 bg-white p-4 sm:col-span-3 sm:grid-cols-2">
-          {isTruck ? (
-            <div>
-              <div className="mb-1.5 text-[13px] font-semibold text-stone-800">Neye göre hesaplanır? <span className="text-red-500">*</span></div>
-              <UnitPicker value={f.billingUnit} onChange={setUnit} />
-              <p className="mt-1.5 text-xs text-stone-500">Puantaj girilirken operatörden ve sizden bu miktar istenir.</p>
+        {isTruck ? (
+          <div className="col-span-2 rounded-[14px] border border-stone-200 bg-white p-4 sm:col-span-3">
+            <div className="text-[13px] font-semibold text-stone-800">Müşteri fiyatları</div>
+            <p className="mb-3 mt-0.5 text-xs text-stone-500">Kullandığınız birimlerin fiyatını yazın, diğerlerini boş bırakın. Puantaj girilirken hangisine göre hesaplanacağı seçilir.</p>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field label="Sefer fiyatı (TL)" hint="Şantiyede ayrı sefer fiyatı varsa o geçerli olur"><NumInput value={f.pricePerTrip} onChange={set('pricePerTrip')} placeholder="Örn: 1500" /></Field>
+              <Field label="Metreküp (m³) fiyatı (TL)"><NumInput value={f.pricePerM3} onChange={set('pricePerM3')} placeholder="Örn: 120" /></Field>
+              <Field label="Kilogram fiyatı (TL)" hint={parseNum(f.pricePerKg) ? `Tonu ${tl(parseNum(f.pricePerKg)! * 1000)}` : undefined}><NumInput value={f.pricePerKg} onChange={set('pricePerKg')} placeholder="Örn: 0,125" /></Field>
             </div>
-          ) : <Field label="Sayaç türü"><Select value={f.meterType} onChange={set('meterType')} options={options(L.meterType)} /></Field>}
-          {!unitMissing && (
-            <Field label={isTruck ? `Müşteriye ${L.billingShort[f.billingUnit]} fiyatı (TL)` : 'Müşteriye saat fiyatı (TL)'}
-              hint={f.billingUnit === 'Kilogram' && parseNum(f.defaultHourlyBillingRate) ? `Tonu ${tl(parseNum(f.defaultHourlyBillingRate)! * 1000)}` : f.billingUnit === 'Trip' ? 'Şantiyede ayrı sefer fiyatı varsa o geçerli olur' : 'Yeni puantajlara otomatik işlenir'}>
-              <NumInput value={f.defaultHourlyBillingRate} onChange={set('defaultHourlyBillingRate')} placeholder={f.billingUnit === 'Kilogram' ? 'Örn: 0,125' : undefined} />
-            </Field>
-          )}
-        </div>
+          </div>
+        ) : (
+          <div className="col-span-2 grid gap-3 rounded-[14px] border border-stone-200 bg-white p-4 sm:col-span-3 sm:grid-cols-2">
+            <Field label="Sayaç türü"><Select value={f.meterType} onChange={set('meterType')} options={options(L.meterType)} /></Field>
+            <Field label="Müşteriye saat fiyatı (TL)" hint="Yeni puantajlara otomatik işlenir"><NumInput value={f.defaultHourlyBillingRate} onChange={set('defaultHourlyBillingRate')} /></Field>
+          </div>
+        )}
         <Field label={isTruck ? 'Güncel kilometre' : 'Güncel sayaç'} hint={isTruck ? 'Sadece bakım takibi için' : undefined}><NumInput value={f.currentMeterReading} onChange={set('currentMeterReading')} /></Field>
         <Field label="Bakım aralığı" hint={isTruck ? 'Örn: her 15000 km' : 'Örn: her 250 saatte'}><NumInput value={f.serviceInterval} onChange={set('serviceInterval')} /></Field>
         <Field label="Son bakım sayacı"><NumInput value={f.lastServiceMeterReading} onChange={set('lastServiceMeterReading')} /></Field>
@@ -494,18 +497,6 @@ function MachineForm({ machine, onClose }: { machine?: Machine; onClose: () => v
         <Field label="Not" className="col-span-2 sm:col-span-3"><Textarea value={f.notes} onChange={set('notes')} /></Field>
       </div>
     </Sheet>
-  )
-}
-
-function UnitPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const markDirty = useContext(DirtyContext)
-  return (
-    <div className="flex rounded-full bg-cream-deep p-1 text-sm">
-      {(['Trip', 'CubicMeter', 'Kilogram'] as const).map((u) => (
-        <button key={u} type="button" onClick={() => { markDirty?.(); onChange(u) }}
-          className={cx('h-9 flex-1 rounded-full transition', value === u ? 'bg-olive-800 font-semibold text-cream' : 'text-stone-600')}>{{ Trip: 'Sefer', CubicMeter: 'Metreküp', Kilogram: 'Kilogram' }[u]}</button>
-      ))}
-    </div>
   )
 }
 

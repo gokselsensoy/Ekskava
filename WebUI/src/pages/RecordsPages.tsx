@@ -5,6 +5,7 @@ import { AlertTriangle, Banknote, Check, CheckCheck, Pencil, Plus, Trash2 } from
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useAction, useLookups } from '../lib/hooks'
+import { CustomNote } from '../components/CustomAmount'
 import { dateTr, hours, L, label, num, presetRange, timeShort, tl, unitPrice, weekdayTr, workQuantity, type Range } from '../lib/format'
 import type { Expense, ExpenseSummary, FuelEntry, FuelSummary, PagedWithSummary, RecordType, WorkLog, WorkLogPayment, WorkLogSummary } from '../lib/types'
 import { Badge, Button, Card, confirmAction, cx, Empty, ErrorBox, PageHeader, Pager, RangePicker, Select, Sheet, Spinner, Stat } from '../components/ui'
@@ -204,13 +205,13 @@ export function WorkLogsPage({ title = 'Puantaj' }: { title?: string }) {
                   </div>
                   <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
                     <StatusBadges status={w.status} isCorrected={w.isCorrected} alerts={w.openAlertCount} isPaid={w.isPaid} partial={!!w.paidAmount} />
-                    {showMoney && w.driverCost != null && <span className="tabular text-sm text-stone-600">{isManager && 'Operatör: '}{tl(w.driverCost)}</span>}
+                    {showMoney && w.driverCost != null && <span className="tabular text-sm text-stone-600">{isManager && 'Operatör: '}{tl(w.driverCost)}<CustomNote normal={w.normalDriverCost} className="text-right" /></span>}
                   </div>
                   {isManager && (
                     <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-3 rounded-[10px] bg-cream px-2.5 py-1.5 text-[13px]">
                       <span className="min-w-0 truncate text-stone-600">{w.customerName ?? 'Müşteri yok'}</span>
-                      <span className="tabular">{w.billingHourlyRate != null
-                        ? <><span className="text-stone-500">{num(workQuantity(w))} {L.billingShort[w.billingUnit]} × {unitPrice(w.billingHourlyRate)} = </span><b>{tl(w.billingAmount)}</b></>
+                      <span className="tabular text-right">{w.billingHourlyRate != null || w.normalBillingAmount != null
+                        ? <><span className="text-stone-500">{num(workQuantity(w))} {L.billingShort[w.billingUnit]}{w.billingHourlyRate != null && ` × ${unitPrice(w.billingHourlyRate)}`}{w.normalBillingAmount != null ? ' → ' : ' = '}</span><b>{tl(w.billingAmount)}</b><CustomNote normal={w.normalBillingAmount} /></>
                         : <span className="text-amber-700">Müşteri fiyatı girilmemiş</span>}</span>
                     </div>
                   )}
@@ -243,10 +244,11 @@ export function WorkLogsPage({ title = 'Puantaj' }: { title?: string }) {
             {detail.volumeM3 != null && <DetailRow label="Hacim" value={`${num(detail.volumeM3)} m³`} />}
             {detail.weightKg != null && <DetailRow label="Yük" value={`${num(detail.weightKg)} kg`} />}
             {showMoney && <DetailRow label="Ücret tarifesi" value={detail.payRate != null ? `${tl(detail.payRate)} ${L.payUnit[detail.payType]}` : 'Tanımsız'} />}
-            {showMoney && <DetailRow label="Operatör ücreti" value={tl(detail.driverCost)} />}
+            {showMoney && <DetailRow label="Operatör ücreti" value={<>{tl(detail.driverCost)}<CustomNote normal={detail.normalDriverCost} /></>} />}
             {isManager && !!detail.paidAmount && <DetailRow label="Operatöre ödenen" value={tl(detail.paidAmount)} />}
             {isManager && !!detail.remainingAmount && <DetailRow label="Operatöre kalan" value={<span className="text-amber-700">{tl(detail.remainingAmount)}</span>} />}
-            {isManager && <DetailRow label="Müşteri faturası" value={detail.billingHourlyRate != null ? `${num(workQuantity(detail))} ${L.billingShort[detail.billingUnit]} × ${unitPrice(detail.billingHourlyRate)} = ${tl(detail.billingAmount)}` : 'Fiyat girilmemiş'} />}
+            {isManager && <DetailRow label="Müşteri faturası" value={detail.normalBillingAmount != null ? <>{tl(detail.billingAmount)}<CustomNote normal={detail.normalBillingAmount} />{detail.billingHourlyRate != null && <span className="block text-xs font-normal text-stone-500">{num(workQuantity(detail))} {L.billingShort[detail.billingUnit]} × {unitPrice(detail.billingHourlyRate)}</span>}</>
+              : detail.billingHourlyRate != null ? `${num(workQuantity(detail))} ${L.billingShort[detail.billingUnit]} × ${unitPrice(detail.billingHourlyRate)} = ${tl(detail.billingAmount)}` : 'Fiyat girilmemiş'} />}
             {isManager && <DetailRow label="O günkü mazot" value={detail.dieselPrice != null ? `${tl(detail.dieselPrice)}/lt` : 'Henüz alınmadı'} />}
             {detail.notes && <DetailRow label="Not" value={detail.notes} />}
           </div>

@@ -15,10 +15,12 @@ namespace Application.Features.Machines.DTOs
         public MachineOwnership Ownership { get; set; } = MachineOwnership.Owned;
         public string? RentalSupplier { get; set; }
         public decimal? RentalCostPerHour { get; set; }
-        /// <summary>Saat; kamyonda sefer / m³ / kg.</summary>
-        public BillingUnit BillingUnit { get; set; } = BillingUnit.Hour;
-        /// <summary>Birim fiyat (BillingUnit başına).</summary>
+        /// <summary>Müşteriye saat fiyatı (kamyon dışındaki makineler).</summary>
         public decimal? DefaultHourlyBillingRate { get; set; }
+        /// <summary>Kamyonun müşteriye fiyatları; biri, ikisi veya üçü birden girilebilir.</summary>
+        public decimal? PricePerTrip { get; set; }
+        public decimal? PricePerM3 { get; set; }
+        public decimal? PricePerKg { get; set; }
         public MeterType MeterType { get; set; } = MeterType.HourMeter;
         public decimal CurrentMeterReading { get; set; }
         public decimal? ServiceInterval { get; set; }

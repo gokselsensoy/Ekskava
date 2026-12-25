@@ -17,6 +17,8 @@ namespace Application.Features.Settlements.DTOs
         /// <summary>Kalan (daha önce bu puantaja yapılan kısmi ödemeler düşülmüş).</summary>
         public decimal Amount { get; set; }
         public decimal AlreadyPaid { get; set; }
+        /// <summary>Doluysa ücret elle girilmiştir (özel tutar); tarifeye göre çıkan ücret.</summary>
+        public decimal? NormalCost { get; set; }
         public bool IsPending { get; set; }
     }
 

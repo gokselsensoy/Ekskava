@@ -8,6 +8,7 @@ import { useAction, useLookups } from '../../lib/hooks'
 import { dateTr, L, label, num, presetRange, timeShort, tl, unitPrice, type Range } from '../../lib/format'
 import type { CustomerBalance, CustomerBalances, DriverStatement, MachineReportItem, MachineStatement, Overview, PayrollSummary, SiteReportItem, SiteStatement, WorkLine } from '../../lib/types'
 import { Badge, Button, cx, Empty, ErrorBox, PageHeader, RangePicker, Select, Spinner, Stat, Table, Tabs } from '../../components/ui'
+import { CustomNote } from '../../components/CustomAmount'
 import { toast } from '../../components/toast'
 import { StatementView } from '../driver/DriverPages'
 import { StatusBadges } from '../RecordsPages'
@@ -245,7 +246,7 @@ function StatementTab({ range, customerId, siteId, onlyApproved, hideDrivers }: 
                   <tr key={i} className="tabular">
                     <td>{dateTr(l.date)}</td>{!single && <td>{l.siteName ?? '—'}</td>}<td>{l.machineName ?? '—'}</td>{!hideDrivers && <td>{l.driverName}</td>}
                     <td>{l.startTime ? `${timeShort(l.startTime)}–${timeShort(l.endTime)}` : ''}</td>
-                    <td>{num(l.quantity)} {L.billingShort[l.billingUnit]}</td><td>{unitPrice(l.billingHourlyRate)}</td><td className="font-semibold">{tl(l.billingAmount)}</td>
+                    <td>{num(l.quantity)} {L.billingShort[l.billingUnit]}</td><td>{unitPrice(l.billingHourlyRate)}</td><td className="font-semibold">{tl(l.billingAmount)}<CustomNote normal={l.normalBillingAmount} /></td>
                     <td className="text-stone-500">{l.dieselPrice != null ? num(l.dieselPrice) : '—'}</td>
                     <td className="print:hidden">{l.status === 'Pending' && <StatusBadges status={l.status} isCorrected={false} alerts={0} />}</td>
                   </tr>
@@ -377,7 +378,7 @@ function WorkLines({ lines }: { lines: WorkLine[] }) {
       {lines.map((l) => (
         <tr key={l.id} className="tabular">
           <td>{dateTr(l.date)}</td><td>{l.driverName}</td><td>{l.customerName ?? '—'}</td><td>{l.siteName ?? '—'}</td>
-          <td>{num(l.quantity)} {L.billingShort[l.billingUnit]}</td><td>{unitPrice(l.unitPrice)}</td><td className="font-semibold">{tl(l.billingAmount)}</td><td>{tl(l.cost)}</td><td>{tl(l.cost - l.paidAmount)}</td>
+          <td>{num(l.quantity)} {L.billingShort[l.billingUnit]}</td><td>{unitPrice(l.unitPrice)}</td><td className="font-semibold">{tl(l.billingAmount)}<CustomNote normal={l.normalBillingAmount} /></td><td>{tl(l.cost)}<CustomNote normal={l.normalCost} /></td><td>{tl(l.cost - l.paidAmount)}</td>
         </tr>
       ))}
     </Table>

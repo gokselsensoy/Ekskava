@@ -117,7 +117,7 @@ export function AppLayout() {
       <main className="mx-auto max-w-6xl px-4 pb-28 pt-4 sm:px-6 lg:px-9 lg:pb-10 lg:pt-7">
         <div className="mb-1 print:hidden text-[13px] text-stone-500">{greeting}{firstName ? `, ${firstName}` : ''}</div>
         {user?.mustChangePassword && location.pathname !== '/account' && (
-          <NavLink to="/account" className="mb-4 block rounded-[14px] bg-amber-100 p-3 text-sm text-amber-700">
+          <NavLink to="/account" className="print:hidden mb-4 block rounded-[14px] bg-amber-100 p-3 text-sm text-amber-700">
             Şifreniz yönetici tarafından belirlendi. Güvenliğiniz için <b>şifrenizi değiştirin</b> →
           </NavLink>
         )}
@@ -125,7 +125,7 @@ export function AppLayout() {
       </main>
 
       {/* Mobil alt menü */}
-      <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-stone-200 bg-white/95 backdrop-blur lg:hidden">
+      <nav className="print:hidden pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-stone-200 bg-white/95 backdrop-blur lg:hidden">
         <div className="grid" style={{ gridTemplateColumns: `repeat(${bottom.length + (isManager ? 1 : 0)}, minmax(0, 1fr))` }}>
           {bottom.map((n) => (
             <NavLink key={n.to} to={n.to} end={n.to === '/'}
